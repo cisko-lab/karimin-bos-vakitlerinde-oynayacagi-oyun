@@ -53,6 +53,8 @@
       <h2>🐦 Kuş Uçurtma</h2>
       <p>Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın! Boruların arasından geçin.
          Her 5 boruda seviye atlayıp oyun hızlanır. Boruya ya da yere değmeyin!</p>
+      <img id="olumImg" src="oldu.png" alt=""
+           style="display:none;max-width:240px;max-height:190px;border-radius:14px;border:3px solid rgba(255,255,255,.55);box-shadow:0 12px 32px rgba(0,0,0,.45)">
       <div id="result" style="display:none"></div>
       <button class="btn" id="startBtn" style="font-size:18px;padding:12px 28px">▶ BAŞLA</button>
       <a class="btn back" id="menubtn" href="index.html">🏠 Menüye Dön</a>
@@ -74,6 +76,11 @@ const startBtn=document.getElementById('startBtn');
 
 let best=+(localStorage.getItem('kusRekor')||0);
 bestEl.textContent=best;
+
+// kafa karakteri (kafa.png varsa onu kullan, yoksa kus emojisi)
+let kafaImg=new Image(), kafaHazir=false;
+kafaImg.onload=()=>{ kafaHazir=true; };
+kafaImg.src='kafa.png';
 
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
 let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0;
@@ -116,6 +123,8 @@ function startGame(){
   reset();
   state='play';
   overlay.classList.add('hidden');
+  document.getElementById('olumImg').style.display='none';
+  resultEl.style.display='none';
 }
 
 function die(){
@@ -123,8 +132,10 @@ function die(){
   tone(180,.35,'sawtooth',.2);
   if(score>best){ best=score; localStorage.setItem('kusRekor',best); }
   updateHud();
+  const olumImg=document.getElementById('olumImg');
+  olumImg.style.display='block';
   resultEl.style.display='block';
-  resultEl.innerHTML='Skorun: '+score+'<br><span style="font-size:20px;color:#a3e635">🏆 Rekor: '+best+'</span>';
+  resultEl.innerHTML='<div style="font-size:26px;font-weight:800;margin-bottom:6px">Maalesef öldün.<br>Şimdi git uyu 😴</div><span style="font-size:20px">Skorun: '+score+' &nbsp;|&nbsp; 🏆 Rekor: '+best+'</span>';
   startBtn.textContent='↻ TEKRAR DENE';
   overlay.classList.remove('hidden');
 }
@@ -222,13 +233,18 @@ function draw(){
   for(let x=groundX;x<W;x+=40) ctx.fillRect(x,H-GROUND,20,GROUND);
   ctx.fillStyle='rgba(0,0,0,.25)'; ctx.fillRect(0,H-GROUND,W,8);
 
-  // kuş
+  // karakter (kafa.png varsa o, yoksa kus)
   ctx.save();
   ctx.translate(bird.x,bird.y);
   ctx.rotate(Math.max(-.5,Math.min(1.1,bird.vy/12)));
-  ctx.font='34px serif';
-  ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.fillText('🐦',0,0);
+  if (kafaHazir){
+    const boyut=46;
+    ctx.drawImage(kafaImg,-boyut/2,-boyut/2,boyut,boyut);
+  }else{
+    ctx.font='34px serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('🐦',0,0);
+  }
   ctx.restore();
 
   // uçuş sırasında skor
