@@ -1,6 +1,6 @@
 # 🍬 Karımın Boş Vakitlerinde Oynayacağı Oyun
 
-Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı **match-3** şekeri patlatma oyunu.
+Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyunu.
 
 ▶️ **Hemen oyna:** [https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html)
 
@@ -30,4 +30,4 @@ Saf **HTML + CSS + JavaScript** (vanilla, tek dosya ~14 KB).
 
 ---
 
-*Sevgiyle yapıldı 💜 — "Şeker Patlat" match-3 motoru üzerine kurulu, "Karımın Boş Vakitlerinde Oynayacağı Oyun".*
+*Sevgiyle yapıldı 💜*
