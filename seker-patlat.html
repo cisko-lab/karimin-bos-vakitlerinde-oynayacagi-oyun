@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Şeker Patlat 🍬</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#3b0764,#7e22ce 45%,#ec4899);
+    font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden;
+  }
+  #stage{transform-origin:top center}
+  h1{color:#fff;text-align:center;font-size:28px;margin-bottom:10px;
+     text-shadow:0 3px 8px rgba(0,0,0,.35)}
+  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+  .pill{background:rgba(255,255,255,.16);backdrop-filter:blur(6px);
+        border:1px solid rgba(255,255,255,.25);border-radius:12px;
+        padding:8px 14px;color:#fff;font-weight:600;font-size:15px;min-width:86px;text-align:center}
+  .pill small{display:block;font-size:11px;opacity:.8;font-weight:400}
+  .btn{background:#fbbf24;border:none;border-radius:12px;padding:8px 14px;
+       font-size:15px;font-weight:700;cursor:pointer;color:#5b2100;
+       box-shadow:0 4px 0 #b45309;transition:.1s}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b45309}
+  #board{
+    position:relative;width:448px;height:448px;margin:0 auto;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);
+    border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.35);
+    overflow:hidden;touch-action:none;
+  }
+  .tile{
+    position:absolute;width:52px;height:52px;
+    display:flex;align-items:center;justify-content:center;
+    font-size:32px;line-height:1;border-radius:14px;cursor:pointer;user-select:none;
+    background:rgba(255,255,255,.16);
+    box-shadow:inset 0 -4px 6px rgba(0,0,0,.12),inset 0 3px 4px rgba(255,255,255,.35);
+    transition:transform .22s ease;
+  }
+  .tile:hover{background:rgba(255,255,255,.28)}
+  .tile.sel{outline:3px solid #fff;z-index:2;background:rgba(255,255,255,.35);
+            box-shadow:0 0 16px rgba(255,255,255,.9)}
+  .tile.notrans{transition:none}
+  .tile.pop span{animation:pop .3s ease forwards}
+  @keyframes pop{
+    40%{transform:scale(1.4);opacity:1}
+    100%{transform:scale(0);opacity:0}
+  }
+  .float{
+    position:absolute;left:50%;top:42%;z-index:6;pointer-events:none;
+    font-size:30px;font-weight:800;color:#fff;white-space:nowrap;
+    text-shadow:0 2px 10px rgba(0,0,0,.5);
+    animation:floatUp 1s ease forwards;
+  }
+  @keyframes floatUp{
+    0%{opacity:0;translate:0 26px;scale:.6}
+    25%{opacity:1;scale:1.1}
+    70%{opacity:1;translate:0 -14px;scale:1}
+    100%{opacity:0;translate:0 -40px}
+  }
+  #overlay{
+    position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;text-align:center;
+    background:rgba(30,0,50,.72);backdrop-filter:blur(4px);color:#fff;padding:20px;
+  }
+  #overlay.hidden{display:none}
+  #overlay h2{font-size:30px}
+  #overlay p{opacity:.85;max-width:320px;line-height:1.5}
+  #finalScore{font-size:44px;font-weight:800;color:#fbbf24}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>🍬 Şeker Patlat</h1>
+  <div id="hud">
+    <div class="pill"><small>SKOR</small><span id="score">0</span></div>
+    <div class="pill"><small>SÜRE</small><span id="time">60</span></div>
+    <div class="pill"><small>REKOR</small><span id="best">0</span></div>
+    <button class="btn" id="muteBtn">🔊</button>
+    <button class="btn" id="restartBtn">↻ Yeni</button>
+  </div>
+  <div id="board">
+    <div id="overlay">
+      <h2>🍬 Şeker Patlat</h2>
+      <p>Aynı şekildeki 3 veya daha fazla şekeri yan yana ya da alt alta dizerek patlat!
+         Şekerleri <b>tıkla + komşusuna tıkla</b> (ya da sürükle) ile yer değiştir.
+         Süre bitmeden en yüksek skoru yap!</p>
+      <div id="finalScore" style="display:none"></div>
+      <button class="btn" id="startBtn" style="font-size:18px;padding:12px 28px">▶ BAŞLA</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROWS=8, COLS=8, CELL=56, TYPES=6, GAME_TIME=60;
+const CANDIES=['🍓','🍋','🍇','🍊','🍏','🍭'];
+
+const board=document.getElementById('board');
+const overlay=document.getElementById('overlay');
+const scoreEl=document.getElementById('score');
+const timeEl=document.getElementById('time');
+const bestEl=document.getElementById('best');
+const finalScoreEl=document.getElementById('finalScore');
+const startBtn=document.getElementById('startBtn');
+const restartBtn=document.getElementById('restartBtn');
+const muteBtn=document.getElementById('muteBtn');
+
+let grid=[], tiles=new Map(), nextId=1;
+let score=0, timeLeft=GAME_TIME, timer=null;
+let busy=false, playing=false, sel=null;
+let muted=false, audioCtx=null;
+let best=+(localStorage.getItem('sekerRekor')||0);
+bestEl.textContent=best;
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const randType=()=>Math.floor(Math.random()*TYPES);
+
+/* ---------- konumlandırma ---------- */
+function setPos(el,r,c,instant){
+  if(instant) el.classList.add('notrans');
+  el.style.transform=`translate(${c*CELL+2}px,${r*CELL+2}px)`;
+  if(instant){ void el.offsetWidth; el.classList.remove('notrans'); }
+}
+
+/* ---------- taş oluşturma ---------- */
+function addTile(r,c,type,fromRow){
+  const id=nextId++;
+  const el=document.createElement('div');
+  el.className='tile';
+  const sp=document.createElement('span');
+  sp.textContent=CANDIES[type];
+  el.appendChild(sp);
+  el._id=id; el._r=r; el._c=c;
+  grid[r][c]={id,type};
+  tiles.set(id,el);
+  board.appendChild(el);
+  el.addEventListener('pointerdown',onDown);
+  if(fromRow!=null){
+    setPos(el,fromRow,c,true);
+    requestAnimationFrame(()=>setPos(el,r,c));
+  }else{
+    setPos(el,r,c,true);
+  }
+}
+
+function causesMatch(r,c,t){
+  return (c>=2 && grid[r][c-1].type===t && grid[r][c-2].type===t) ||
+         (r>=2 && grid[r-1][c].type===t && grid[r-2][c].type===t);
+}
+
+/* ---------- oyun kurulumu ---------- */
+function newGame(){
+  clearInterval(timer);
+  board.querySelectorAll('.tile,.float').forEach(n=>n.remove());
+  tiles.clear(); nextId=1;
+  score=0; timeLeft=GAME_TIME; busy=false; playing=true; sel=null;
+  updateHud();
+  grid=[...Array(ROWS)].map(()=>Array(COLS).fill(null));
+  for(let r=0;r<ROWS;r++)
+    for(let c=0;c<COLS;c++){
+      let t; do{ t=randType(); }while(causesMatch(r,c,t));
+      addTile(r,c,t);
+    }
+  // hamle kalmadıysa yeniden karıştır
+  let guard=0;
+  while(!hasMove() && guard++<100) shuffleTypes();
+  startTimer();
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--; updateHud();
+    if(timeLeft<=0) gameOver();
+  },1000);
+}
+
+function updateHud(){ scoreEl.textContent=score; timeEl.textContent=timeLeft; bestEl.textContent=best; }
+
+function gameOver(){
+  playing=false; clearInterval(timer);
+  if(score>best){ best=score; localStorage.setItem('sekerRekor',best); }
+  updateHud();
+  finalScoreEl.style.display='block';
+  finalScoreEl.textContent='Skorun: '+score;
+  startBtn.textContent='▶ TEKRAR OYNA';
+  overlay.classList.remove('hidden');
+  playTone(200,.4,'sawtooth');
+}
+
+/* ---------- eşleşme bulma ---------- */
+function findMatches(){
+  const set=new Set();
+  for(let r=0;r<ROWS;r++){
+    let c=0;
+    while(c<COLS){
+      const t=grid[r][c].type; let e=c+1;
+      while(e<COLS && grid[r][e].type===t) e++;
+      if(e-c>=3) for(let i=c;i<e;i++) set.add(r*COLS+i);
+      c=e;
+    }
+  }
+  for(let c=0;c<COLS;c++){
+    let r=0;
+    while(r<ROWS){
+      const t=grid[r][c].type; let e=r+1;
+      while(e<ROWS && grid[e][c].type===t) e++;
+      if(e-r>=3) for(let i=r;i<e;i++) set.add(i*COLS+c);
+      r=e;
+    }
+  }
+  return set;
+}
+
+function matchAt(r,c){
+  const t=grid[r][c].type;
+  let n=1;
+  for(let i=c-1;i>=0 && grid[r][i].type===t;i--) n++;
+  for(let i=c+1;i<COLS && grid[r][i].type===t;i++) n++;
+  if(n>=3) return true;
+  n=1;
+  for(let i=r-1;i>=0 && grid[i][c].type===t;i--) n++;
+  for(let i=r+1;i<ROWS && grid[i][c].type===t;i++) n++;
+  return n>=3;
+}
+
+/* ---------- hamle var mı? ---------- */
+function tryMove(r1,c1,r2,c2){
+  const a=grid[r1][c1], b=grid[r2][c2];
+  [a.type,b.type]=[b.type,a.type];
+  const ok=matchAt(r1,c1)||matchAt(r2,c2);
+  [a.type,b.type]=[b.type,a.type];
+  return ok;
+}
+function hasMove(){
+  for(let r=0;r<ROWS;r++)
+    for(let c=0;c<COLS;c++){
+      if(c<COLS-1 && tryMove(r,c,r,c+1)) return true;
+      if(r<ROWS-1 && tryMove(r,c,r+1,c)) return true;
+    }
+  return false;
+}
+
+/* ---------- takas ---------- */
+function swapCells(a,b){
+  const A=grid[a.r][a.c], B=grid[b.r][b.c];
+  grid[a.r][a.c]=B; grid[b.r][b.c]=A;
+  const ea=tiles.get(A.id), eb=tiles.get(B.id);
+  ea._r=b.r; ea._c=b.c; eb._r=a.r; eb._c=a.c;
+  setPos(ea,b.r,b.c); setPos(eb,a.r,a.c);
+}
+
+async function doSwap(a,b){
+  busy=true;
+  swapCells(a,b);
+  playTone(500,.06,'sine');
+  await sleep(240);
+  if(findMatches().size===0){
+    swapCells(a,b);           // geçersiz hamle → geri al
+    playTone(160,.12,'square');
+    await sleep(240);
+    busy=false;
+  }else{
+    await resolve();
+  }
+}
+
+/* ---------- çözümleme döngüsü (kaskad) ---------- */
+async function resolve(){
+  let combo=0;
+  while(playing){
+    const matches=findMatches();
+    if(matches.size===0) break;
+    combo++;
+    if(combo>1) showFloat(['İYİ!','HARİKA!','MUHTEŞEM!','EFSANE! 🔥','İNANILMAZ! 🤯'][Math.min(combo-2,4)]);
+    addScore(matches.size*10*combo);
+    for(const key of matches){
+      const [r,c]=[Math.floor(key/COLS),key%COLS];
+      tiles.get(grid[r][c].id).classList.add('pop');
+    }
+    popSound(combo);
+    await sleep(300);
+    for(const key of matches){
+      const [r,c]=[Math.floor(key/COLS),key%COLS];
+      const cell=grid[r][c];
+      tiles.get(cell.id).remove();
+      tiles.delete(cell.id);
+      grid[r][c]=null;
+    }
+    await gravity();
+  }
+  busy=false;
+  if(playing && !hasMove()){
+    showFloat('Hamle yok! 🔄');
+    await sleep(300);
+    shuffleBoard();
+    await sleep(450);
+    await resolve();
+  }
+}
+
+function addScore(n){
+  score+=n;
+  if(score>best){ best=score; }
+  updateHud();
+}
+
+/* ---------- yerçekimi + yeni şekerler ---------- */
+async function gravity(){
+  for(let c=0;c<COLS;c++){
+    let write=ROWS-1;
+    for(let r=ROWS-1;r>=0;r--){
+      if(grid[r][c]){
+        if(write!==r){
+          grid[write][c]=grid[r][c];
+          grid[r][c]=null;
+          const el=tiles.get(grid[write][c].id);
+          el._r=write;
+          setPos(el,write,c);
+        }
+        write--;
+      }
+    }
+    const empty=write+1;
+    for(let r=write;r>=0;r--){
+      addTile(r,c,randType(),r-empty);   // yukarıdan düşerek gelir
+    }
+  }
+  await sleep(320);
+}
+
+/* ---------- karıştırma ---------- */
+function shuffleTypes(){
+  const cells=[];
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) cells.push(grid[r][c]);
+  const types=cells.map(x=>x.type);
+  for(let i=types.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [types[i],types[j]]=[types[j],types[i]];
+  }
+  cells.forEach((x,i)=>x.type=types[i]);
+  cells.forEach(x=>{
+    tiles.get(x.id).querySelector('span').textContent=CANDIES[x.type];
+  });
+  // eşleşme başlatmasın
+  for(let r=0;r<ROWS;r++)
+    for(let c=0;c<COLS;c++){
+      let t=grid[r][c].type, tries=0;
+      while(causesMatch(r,c,t)&&tries++<20) t=randType();
+      grid[r][c].type=t;
+      tiles.get(grid[r][c].id).querySelector('span').textContent=CANDIES[t];
+    }
+}
+function shuffleBoard(){ let g=0; do{ shuffleTypes(); }while((findMatches().size||!hasMove())&&g++<60); }
+
+/* ---------- girdi ---------- */
+function onDown(e){
+  if(busy||!playing) return;
+  const el=e.currentTarget;
+  const r=el._r, c=el._c;
+  if(!sel){
+    sel={r,c};
+    el.classList.add('sel');
+  }else if(sel.r===r&&sel.c===c){
+    clearSel();
+  }else if(Math.abs(sel.r-r)+Math.abs(sel.c-c)===1){
+    const a=sel; clearSel();
+    doSwap(a,{r,c});
+  }else{
+    clearSel();
+    sel={r,c};
+    el.classList.add('sel');
+  }
+}
+function clearSel(){
+  if(sel){
+    const t=tiles.get(grid[sel.r]?.[sel.c]?.id);
+    if(t) t.classList.remove('sel');
+  }
+  sel=null;
+}
+
+/* ---------- efektler ---------- */
+function showFloat(text){
+  const d=document.createElement('div');
+  d.className='float'; d.textContent=text;
+  board.appendChild(d);
+  setTimeout(()=>d.remove(),1000);
+}
+
+function ensureAudio(){
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended') audioCtx.resume();
+}
+function playTone(freq,dur,type='triangle'){
+  if(muted) return;
+  try{
+    ensureAudio();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.value=freq;
+    g.gain.setValueAtTime(.15,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
+}
+function popSound(combo){
+  const base=280+Math.min(combo,6)*60;
+  playTone(base+Math.random()*120,.15);
+}
+
+/* ---------- butonlar ---------- */
+startBtn.addEventListener('click',()=>{ ensureAudio(); overlay.classList.add('hidden'); newGame(); });
+restartBtn.addEventListener('click',()=>{ if(!playing){ overlay.classList.add('hidden'); newGame(); } else { clearInterval(timer); newGame(); } });
+muteBtn.addEventListener('click',()=>{
+  muted=!muted;
+  muteBtn.textContent=muted?'🔇':'🔊';
+});
+
+/* ---------- responsive ölçekleme ---------- */
+function fit(){
+  const s=Math.min(1,(innerWidth-16)/470,(innerHeight-120)/560);
+  document.getElementById('stage').style.transform=`scale(${Math.max(s,.55)})`;
+}
+addEventListener('resize',fit);
+fit();
+</script>
+</body>
+</html>
