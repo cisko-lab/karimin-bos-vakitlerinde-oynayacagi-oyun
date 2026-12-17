@@ -2,7 +2,9 @@
 
 Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı **match-3** şekeri patlatma oyunu.
 
-▶️ **Oynamak için:** [`seker-patlat.html`](seker-patlat.html) dosyasını indirin ve çift tıklayarak tarayıcıda açın.
+▶️ **Hemen oyna:** [https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html)
+
+*(İndirmek isterseniz [`seker-patlat.html`](seker-patlat.html) dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
 
 ## Oynanış
 
