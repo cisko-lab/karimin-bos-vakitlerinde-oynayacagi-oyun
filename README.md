@@ -2,9 +2,23 @@
 
 Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyunu.
 
-▶️ **Hemen oyna:** [https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html)
+▶️ **Hemen oyna (oyun menüsü):** [https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/)
 
-*(İndirmek isterseniz [`seker-patlat.html`](seker-patlat.html) dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
+## 🎮 Oyunlar
+
+| Oyun | Link | Tür |
+|---|---|---|
+| 🍬 Şeker Patlatma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html) | Match-3 (Candy Crush tarzı) |
+| 🐦 Kuş Uçurtma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/kus-ucur.html) | Flappy Bird tarzı |
+
+*(İndirmek isterseniz herhangi bir `html` dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
+
+## 🐦 Kuş Uçurtma Hakkında
+
+- Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın, boruların arasından geçin
+- Her **5 boruda** seviye atlarsınız ve oyun hızlanır, boru aralıkları daralır
+- Skor, seviye ve rekor HUD'da görünür; rekor tarayıcıda saklanır
+- Boruya ya da yere değmek oyunu bitirir — tek tıkla yeniden deneyin
 
 ## Oynanış
 

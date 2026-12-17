@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kuş Uçurtma 🐦</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#3b0764,#7e22ce 45%,#ec4899);
+    font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden;
+  }
+  #stage{transform-origin:top center;text-align:center}
+  h1{color:#fff;font-size:26px;margin-bottom:10px;text-shadow:0 3px 8px rgba(0,0,0,.35)}
+  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+  .pill{background:rgba(255,255,255,.16);backdrop-filter:blur(6px);
+        border:1px solid rgba(255,255,255,.25);border-radius:12px;
+        padding:8px 14px;color:#fff;font-weight:600;font-size:15px;min-width:86px;text-align:center}
+  .pill small{display:block;font-size:11px;opacity:.8;font-weight:400}
+  .btn{background:#fbbf24;border:none;border-radius:12px;padding:8px 14px;
+       font-size:15px;font-weight:700;cursor:pointer;color:#5b2100;
+       box-shadow:0 4px 0 #b45309;transition:.1s}
+  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 #b45309}
+  .btn.back{background:rgba(255,255,255,.2);color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25);text-decoration:none;display:inline-block}
+  #wrap{position:relative;display:inline-block;border-radius:18px;overflow:hidden;
+        box-shadow:0 20px 50px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.25)}
+  canvas{display:block;width:min(420px,calc(100vw - 32px));height:auto;touch-action:none;cursor:pointer}
+  #overlay{
+    position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;text-align:center;
+    background:rgba(30,0,50,.72);backdrop-filter:blur(4px);color:#fff;padding:20px;
+  }
+  #overlay.hidden{display:none}
+  #overlay h2{font-size:28px}
+  #overlay p{opacity:.85;max-width:320px;line-height:1.5}
+  #result{font-size:40px;font-weight:800;color:#fbbf24}
+  #menubtn{margin-top:4px}
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>🐦 Kuş Uçurtma</h1>
+  <div id="hud">
+    <div class="pill"><small>SKOR</small><span id="score">0</span></div>
+    <div class="pill"><small>SEVİYE</small><span id="level">1</span></div>
+    <div class="pill"><small>REKOR</small><span id="best">0</span></div>
+    <a class="btn back" href="index.html">🏠 Menü</a>
+  </div>
+  <div id="wrap">
+    <canvas id="game" width="420" height="640"></canvas>
+    <div id="overlay">
+      <h2>🐦 Kuş Uçurtma</h2>
+      <p>Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın! Boruların arasından geçin.
+         Her 5 boruda seviye atlayıp oyun hızlanır. Boruya ya da yere değmeyin!</p>
+      <div id="result" style="display:none"></div>
+      <button class="btn" id="startBtn" style="font-size:18px;padding:12px 28px">▶ BAŞLA</button>
+      <a class="btn back" id="menubtn" href="index.html">🏠 Menüye Dön</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const W=canvas.width, H=canvas.height;
+const GROUND=80;
+const scoreEl=document.getElementById('score');
+const levelEl=document.getElementById('level');
+const bestEl=document.getElementById('best');
+const overlay=document.getElementById('overlay');
+const resultEl=document.getElementById('result');
+const startBtn=document.getElementById('startBtn');
+
+let best=+(localStorage.getItem('kusRekor')||0);
+bestEl.textContent=best;
+
+const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
+let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0;
+let muted=false, audioCtx=null;
+
+const speedOf=l=>2.6+(l-1)*.35;
+const gapOf=l=>Math.max(118,168-(l-1)*6);
+const levelOf=s=>1+Math.floor(s/5);
+
+function ensureAudio(){
+  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended') audioCtx.resume();
+}
+function tone(f,d,type='triangle',vol=.15){
+  if(muted) return;
+  try{
+    ensureAudio();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(vol,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime+d);
+  }catch(e){}
+}
+
+function reset(){
+  bird={x:100,y:H/2-60,vy:0,r:14,wing:0};
+  pipes=[]; score=0; frames=0;
+  updateHud();
+}
+function updateHud(){
+  scoreEl.textContent=score;
+  levelEl.textContent=levelOf(score);
+  bestEl.textContent=best;
+}
+
+function startGame(){
+  ensureAudio();
+  reset();
+  state='play';
+  overlay.classList.add('hidden');
+}
+
+function die(){
+  state='dead';
+  tone(180,.35,'sawtooth',.2);
+  if(score>best){ best=score; localStorage.setItem('kusRekor',best); }
+  updateHud();
+  resultEl.style.display='block';
+  resultEl.innerHTML='Skorun: '+score+'<br><span style="font-size:20px;color:#a3e635">🏆 Rekor: '+best+'</span>';
+  startBtn.textContent='↻ TEKRAR DENE';
+  overlay.classList.remove('hidden');
+}
+
+function flap(){
+  if(state==='ready'){ startGame(); return; }
+  if(state==='play'){ bird.vy=FLAP; bird.wing=8; tone(620,.08); }
+}
+
+canvas.addEventListener('pointerdown',()=>{
+  if(state==='play') flap();
+  else if(state==='ready') flap();
+});
+addEventListener('keydown',e=>{
+  if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); if(state!=='dead') flap(); }
+});
+startBtn.addEventListener('click',startGame);
+
+function spawnPipe(){
+  const l=levelOf(score);
+  const gap=gapOf(l);
+  const margin=70;
+  const gapY=margin+Math.random()*(H-GROUND-2*margin-gap);
+  pipes.push({x:W+20,gapY,gap,passed:false});
+}
+
+function update(){
+  frames++;
+  groundX=(groundX-speedOf(levelOf(score)))%(W/40*1);
+  if(state==='play'){
+    bird.vy+=GRAVITY;
+    bird.y+=bird.vy;
+    if(bird.wing>0) bird.wing--;
+    const spd=speedOf(levelOf(score));
+    for(const p of pipes) p.x-=spd;
+    if(pipes.length===0||pipes[pipes.length-1].x<W-PIPE_SPACING) spawnPipe();
+    if(pipes.length&&pipes[0].x<-PIPE_W-10) pipes.shift();
+
+    // skor
+    for(const p of pipes){
+      if(!p.passed&&p.x+PIPE_W<bird.x-bird.r){
+        p.passed=true; score++;
+        updateHud();
+        tone(880,.1); if(score%5===0) tone(1200,.18);
+      }
+    }
+    // çarpışma
+    if(bird.y+bird.r>=H-GROUND||bird.y-bird.r<=0){ die(); return; }
+    for(const p of pipes){
+      if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+PIPE_W){
+        if(bird.y-bird.r<p.gapY||bird.y+bird.r>p.gapY+p.gap){ die(); return; }
+      }
+    }
+  }else if(state==='ready'){
+    bird.y=H/2-60+Math.sin(frames/20)*8;   // hazır modda süzülme
+  }else{
+    bird.vy+=GRAVITY; bird.y=Math.min(bird.y+bird.vy,H-GROUND-bird.r);
+  }
+  cloudX-=.4; if(cloudX<-W) cloudX=0;
+}
+
+function draw(){
+  // gökyüzü
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#c084fc'); sky.addColorStop(.6,'#a855f7'); sky.addColorStop(1,'#f472b6');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
+
+  // bulutlar
+  ctx.fillStyle='rgba(255,255,255,.25)';
+  for(let i=0;i<5;i++){
+    const cx=((cloudX+i*230)%(W+200))-100;
+    const cy=70+((i*137)%(H-GROUND-260));
+    ctx.beginPath();
+    ctx.arc(cx,cy,26,0,7); ctx.arc(cx+30,cy+6,20,0,7); ctx.arc(cx-26,cy+8,18,0,7);
+    ctx.fill();
+  }
+
+  // borular
+  for(const p of pipes){
+    const grd=ctx.createLinearGradient(p.x,0,p.x+PIPE_W,0);
+    grd.addColorStop(0,'#166534'); grd.addColorStop(.5,'#22c55e'); grd.addColorStop(1,'#166534');
+    ctx.fillStyle=grd;
+    const r=10;
+    roundRect(p.x,-10,PIPE_W,p.gapY+10,r); ctx.fill();
+    roundRect(p.x,p.gapY+p.gap,PIPE_W,H-GROUND-p.gapY-p.gap+10,r); ctx.fill();
+    // boru ağızları
+    ctx.fillStyle='#15803d';
+    roundRect(p.x-4,p.gapY-22,PIPE_W+8,22,r); ctx.fill();
+    roundRect(p.x-4,p.gapY+p.gap,PIPE_W+8,22,r); ctx.fill();
+  }
+
+  // zemin
+  ctx.fillStyle='#4c1d95'; ctx.fillRect(0,H-GROUND,W,GROUND);
+  ctx.fillStyle='rgba(255,255,255,.12)';
+  for(let x=groundX;x<W;x+=40) ctx.fillRect(x,H-GROUND,20,GROUND);
+  ctx.fillStyle='rgba(0,0,0,.25)'; ctx.fillRect(0,H-GROUND,W,8);
+
+  // kuş
+  ctx.save();
+  ctx.translate(bird.x,bird.y);
+  ctx.rotate(Math.max(-.5,Math.min(1.1,bird.vy/12)));
+  ctx.font='34px serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('🐦',0,0);
+  ctx.restore();
+
+  // uçuş sırasında skor
+  if(state==='play'||state==='dead'){
+    ctx.font='800 42px "Segoe UI",sans-serif';
+    ctx.textAlign='center';
+    ctx.lineWidth=6; ctx.strokeStyle='rgba(60,0,90,.55)';
+    ctx.strokeText(score,W/2,90);
+    ctx.fillStyle='#fff';
+    ctx.fillText(score,W/2,90);
+  }
+}
+
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+reset();
+loop();
+
+/* responsive ölçekleme */
+function fit(){
+  const s=Math.min(1,(innerWidth-16)/460,(innerHeight-140)/660);
+  document.getElementById('stage').style.transform=`scale(${Math.max(s,.55)})`;
+}
+addEventListener('resize',fit); fit();
+</script>
+</body>
+</html>
