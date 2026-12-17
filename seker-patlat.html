@@ -73,6 +73,7 @@
 <div id="stage">
   <h1>🍬 Karımın Boş Vakitlerinde Oynayacağı Oyun</h1>
   <div id="hud">
+    <div class="pill"><small>SEVİYE</small><span id="level">3148</span></div>
     <div class="pill"><small>SKOR</small><span id="score">0</span></div>
     <div class="pill"><small>SÜRE</small><span id="time">60</span></div>
     <div class="pill"><small>REKOR</small><span id="best">0</span></div>
@@ -100,6 +101,7 @@ const overlay=document.getElementById('overlay');
 const scoreEl=document.getElementById('score');
 const timeEl=document.getElementById('time');
 const bestEl=document.getElementById('best');
+const levelEl=document.getElementById('level');
 const finalScoreEl=document.getElementById('finalScore');
 const startBtn=document.getElementById('startBtn');
 const restartBtn=document.getElementById('restartBtn');
@@ -110,6 +112,8 @@ let score=0, timeLeft=GAME_TIME, timer=null;
 let busy=false, playing=false, sel=null;
 let muted=false, audioCtx=null;
 let best=+(localStorage.getItem('sekerRekor')||0);
+const START_LEVEL=3148;
+let level=+(localStorage.getItem('sekerLevel')||START_LEVEL);
 bestEl.textContent=best;
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -175,15 +179,17 @@ function startTimer(){
   },1000);
 }
 
-function updateHud(){ scoreEl.textContent=score; timeEl.textContent=timeLeft; bestEl.textContent=best; }
+function updateHud(){ levelEl.textContent=level; scoreEl.textContent=score; timeEl.textContent=timeLeft; bestEl.textContent=best; }
 
 function gameOver(){
   playing=false; clearInterval(timer);
   if(score>best){ best=score; localStorage.setItem('sekerRekor',best); }
+  level++;
+  localStorage.setItem('sekerLevel',level);
   updateHud();
   finalScoreEl.style.display='block';
-  finalScoreEl.textContent='Skorun: '+score;
-  startBtn.textContent='▶ TEKRAR OYNA';
+  finalScoreEl.innerHTML='Skorun: '+score+'<br><span style="font-size:22px;color:#a3e635">⭐ Seviye '+(level-1)+' tamamlandı! Yeni seviye: '+level+'</span>';
+  startBtn.textContent='▶ SEVİYE '+level+' - DEVAM ET';
   overlay.classList.remove('hidden');
   playTone(200,.4,'sawtooth');
 }
