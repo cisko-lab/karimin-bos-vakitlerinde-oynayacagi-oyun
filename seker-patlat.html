@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Şeker Patlat 🍬</title>
+<title>Karımın Boş Vakitlerinde Oynayacağı Oyun 🍬</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{
@@ -12,7 +12,7 @@
     font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden;
   }
   #stage{transform-origin:top center}
-  h1{color:#fff;text-align:center;font-size:28px;margin-bottom:10px;
+  h1{color:#fff;text-align:center;font-size:clamp(16px,4.5vw,24px);margin-bottom:10px;
      text-shadow:0 3px 8px rgba(0,0,0,.35)}
   #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
   .pill{background:rgba(255,255,255,.16);backdrop-filter:blur(6px);
@@ -71,7 +71,7 @@
 </head>
 <body>
 <div id="stage">
-  <h1>🍬 Şeker Patlat</h1>
+  <h1>🍬 Karımın Boş Vakitlerinde Oynayacağı Oyun</h1>
   <div id="hud">
     <div class="pill"><small>SKOR</small><span id="score">0</span></div>
     <div class="pill"><small>SÜRE</small><span id="time">60</span></div>
@@ -81,7 +81,7 @@
   </div>
   <div id="board">
     <div id="overlay">
-      <h2>🍬 Şeker Patlat</h2>
+      <h2>🍬 Karımın Boş Vakitlerinde<br>Oynayacağı Oyun</h2>
       <p>Aynı şekildeki 3 veya daha fazla şekeri yan yana ya da alt alta dizerek patlat!
          Şekerleri <b>tıkla + komşusuna tıkla</b> (ya da sürükle) ile yer değiştir.
          Süre bitmeden en yüksek skoru yap!</p>
