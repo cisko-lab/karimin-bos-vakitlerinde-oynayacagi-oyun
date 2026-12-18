@@ -130,10 +130,26 @@ const hizOf=s=>speedOf(levelOf(s))*(1-.10*kolaylik(s));
 const aralikOf=s=>PIPE_SPACING+45*kolaylik(s);
 const boslukOf=s=>gapOf(levelOf(s))+52*kolaylik(s);
 
+let audioUnlocked=false;
 function ensureAudio(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-  if(audioCtx.state==='suspended') audioCtx.resume();
+  if(audioCtx.state!=='running'){
+    try{ audioCtx.resume(); }catch(e){}
+    // iOS / mobil: sessiz bir tampon çalarak ses motorunun kilidini aç
+    if(!audioUnlocked){
+      audioUnlocked=true;
+      try{
+        const b=audioCtx.createBuffer(1,1,22050);
+        const s=audioCtx.createBufferSource(); s.buffer=b;
+        s.connect(audioCtx.destination); s.start(0);
+      }catch(e){}
+    }
+  }
 }
+/* Mobil tarayıcılar sesi ancak kullanıcı dokunuşuyla açar: her dokunuşta ses motorunu uyandır */
+['pointerdown','touchstart','mousedown','click','keydown'].forEach(ev=>{
+  document.addEventListener(ev,()=>{ try{ ensureAudio(); }catch(e){} }, {passive:true});
+});
 function tone(f,d,type='triangle',vol=.15,slideTo=null,delay=0){
   if(muted) return;
   try{
@@ -170,28 +186,66 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 }
 
 /* --- oyun sesleri --- */
-/* Kullanici ses dosyasi koyarsa (seker-patlat/ses/kanat.mp3 gibi) once onu calar,
-   yoksa asagidaki sentez seslere duser. */
-const sesDosya={};
-['kanat','puan','seviye','carpma','oyunsonu','basla'].forEach(k=>{
+/* Ses dosyalari (seker-patlat/ses/kanat.mp3 gibi) once Web Audio tamponuna cozulur;
+   mobilde en guvenilir calma yolu budur (AudioContext her dokunusta uyandirilir).
+   Dosya yoksa / cozulemezse sentez seslere duser. */
+const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','basla'];
+const sesTampon={};   // Web Audio icin cozulmus ses dosyalari
+const sesDosya={};    // yedek: HTMLAudio (or. sayfa dogrudan file:// ile acildiysa)
+SES_ADLARI.forEach(k=>{
+  // 1) Web Audio tamponu
+  fetch('ses/'+k+'.mp3').then(r=>{ if(!r.ok) throw new Error('404'); return r.arrayBuffer(); }).then(buf=>{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    return new Promise((res,rej)=>{
+      const p=audioCtx.decodeAudioData(buf,res,rej);
+      if(p&&p.then) p.then(res).catch(rej);
+    });
+  }).then(dec=>{ sesTampon[k]=dec; }).catch(()=>{});
+  // 2) yedek HTMLAudio on yukleme
   const a=new Audio();
   a.preload='auto';
   a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; }, {once:true});
   a.src='ses/'+k+'.mp3';
 });
+function sentezYedek(k){
+  if(k==='kanat'){ tone(520,.09,'triangle',.13,940); noise(.09,.06,900,2600); }
+  else if(k==='puan'){ tone(1046,.09,'sine',.12); tone(1568,.14,'sine',.10,null,.06); }
+  else if(k==='seviye'){ [660,880,1100,1320].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); }
+  else if(k==='carpma'){ tone(150,.3,'sine',.22,55); noise(.18,.18,1400,180); }
+  else if(k==='oyunsonu'){ [523,440,370,294].forEach((f,i)=>tone(f,.28,'triangle',.13,null,.12+i*.2)); }
+  else if(k==='basla'){ tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
+}
 function dosyaCal(k){
+  // yol 1: Web Audio tamponu (mobil + masaustu, ust uste calabilir)
+  const buf=sesTampon[k];
+  if(buf){
+    try{
+      ensureAudio();
+      const g=audioCtx.createGain(); g.gain.value=.7;
+      const src=audioCtx.createBufferSource();
+      src.buffer=buf; src.connect(g); g.connect(audioCtx.destination); src.start(0);
+      return true;
+    }catch(e){}
+  }
+  // yol 2: HTMLAudio yedegi (calamazsa sentez yedege duser)
   const a=sesDosya[k];
-  if(!a) return false;
-  try{ const c=a.cloneNode(); c.volume=.7; const p=c.play(); if(p&&p.catch) p.catch(()=>{}); return true; }
-  catch(e){ return false; }
+  if(a){
+    try{
+      const c=a.cloneNode(); c.volume=.7;
+      const p=c.play();
+      if(p&&p.then){ p.catch(()=>{ if(!muted) sentezYedek(k); }); }
+      return true;
+    }catch(e){}
+  }
+  return false;
 }
 
-function sesKanat(){ if(muted) return; if(dosyaCal('kanat')) return; tone(520,.09,'triangle',.13,940); noise(.09,.06,900,2600); }
-function sesPuan(){ if(muted) return; if(dosyaCal('puan')) return; tone(1046,.09,'sine',.12); tone(1568,.14,'sine',.10,null,.06); }
-function sesSeviye(){ if(muted) return; if(dosyaCal('seviye')) return; [660,880,1100,1320].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); }
-function sesCarpma(){ if(muted) return; if(dosyaCal('carpma')) return; tone(150,.3,'sine',.22,55); noise(.18,.18,1400,180); }
-function sesOyunSonu(){ if(muted) return; if(dosyaCal('oyunsonu')) return; [523,440,370,294].forEach((f,i)=>tone(f,.28,'triangle',.13,null,.12+i*.2)); }
-function sesBasla(){ if(muted) return; if(dosyaCal('basla')) return; tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
+function sesKanat(){ if(muted) return; if(!dosyaCal('kanat')) sentezYedek('kanat'); }
+function sesPuan(){ if(muted) return; if(!dosyaCal('puan')) sentezYedek('puan'); }
+function sesSeviye(){ if(muted) return; if(!dosyaCal('seviye')) sentezYedek('seviye'); }
+function sesCarpma(){ if(muted) return; if(!dosyaCal('carpma')) sentezYedek('carpma'); }
+function sesOyunSonu(){ if(muted) return; if(!dosyaCal('oyunsonu')) sentezYedek('oyunsonu'); }
+function sesBasla(){ if(muted) return; if(!dosyaCal('basla')) sentezYedek('basla'); }
 
 function reset(){
   if(bekleyenBoyut) boyutUygula();
