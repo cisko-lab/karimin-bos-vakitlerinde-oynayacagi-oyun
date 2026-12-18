@@ -53,5 +53,13 @@
   </div>
   <footer>💜 Bu oyunlar sadece karım <b>Beyza Hilal Özdemir</b>'in oynaması için yapılmıştır — tek tıkla oynanır, kuruluma gerek yok</footer>
 </div>
+<script>
+/* Ana ekrandaki kısayol hep güncel kalsın: sayfa her açılışta ağdan tazelenir, adres değişmez */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
+  });
+}
+</script>
 </body>
 </html>

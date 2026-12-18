@@ -439,5 +439,13 @@ boyutUygula();
 reset();
 loop();
 </script>
+<script>
+/* Ana ekrandaki kısayol hep güncel kalsın: sayfa her açılışta ağdan tazelenir, adres değişmez */
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
+  });
+}
+</script>
 </body>
 </html>
