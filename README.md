@@ -9,11 +9,11 @@ Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyu
 | Oyun | Link | Tür |
 |---|---|---|
 | 🍬 Şeker Patlatma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html) | Match-3 (Candy Crush tarzı) |
-| 🐦 Kuş Uçurtma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/kus-ucur.html) | Flappy Bird tarzı |
+| 🐦 İsmetcan Kuş Uçurtma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/kus-ucur.html) | Flappy Bird tarzı |
 
 *(İndirmek isterseniz herhangi bir `html` dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
 
-## 🐦 Kuş Uçurtma Hakkında
+## 🐦 İsmetcan Kuş Uçurtma Hakkında
 
 - Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın, boruların arasından geçin
 - Her **5 boruda** seviye atlarsınız ve oyun hızlanır, boru aralıkları daralır

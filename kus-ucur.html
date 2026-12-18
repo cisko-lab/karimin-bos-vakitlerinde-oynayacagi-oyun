@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kuş Uçurtma 🐦</title>
+<title>İsmetcan Kuş Uçurtma 🐦</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{
@@ -40,7 +40,7 @@
 </head>
 <body>
 <div id="stage">
-  <h1>🐦 Kuş Uçurtma</h1>
+  <h1>🐦 İsmetcan Kuş Uçurtma</h1>
   <div id="hud">
     <div class="pill"><small>SKOR</small><span id="score">0</span></div>
     <div class="pill"><small>SEVİYE</small><span id="level">1</span></div>
@@ -51,7 +51,7 @@
   <div id="wrap">
     <canvas id="game" width="420" height="640"></canvas>
     <div id="overlay">
-      <h2>🐦 Kuş Uçurtma</h2>
+      <h2>🐦 İsmetcan Kuş Uçurtma</h2>
       <p>Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın! Boruların arasından geçin.
          Her 5 boruda seviye atlayıp oyun hızlanır. Boruya ya da yere değmeyin!</p>
       <img id="olumImg" src="oldu.png" alt=""
@@ -98,6 +98,12 @@ muteBtn.addEventListener('click',()=>{
 const speedOf=l=>2.6+(l-1)*.35;
 const gapOf=l=>Math.max(118,168-(l-1)*6);
 const levelOf=s=>1+Math.floor(s/5);
+// İlk 10 boru daha kolay: boşluk daha geniş, hız daha yavaş, borular daha seyrek ve ortaya yakın
+const KOLAY_BORU=10;
+const kolaylik=s=>Math.max(0,Math.min(1,(KOLAY_BORU-s)/KOLAY_BORU)); // 1 -> 0 (10. borudan sonra 0)
+const hizOf=s=>speedOf(levelOf(s))*(1-.10*kolaylik(s));
+const aralikOf=s=>PIPE_SPACING+45*kolaylik(s);
+const boslukOf=s=>gapOf(levelOf(s))+52*kolaylik(s);
 
 function ensureAudio(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -226,15 +232,16 @@ startBtn.addEventListener('click',startGame);
 
 function spawnPipe(){
   const l=levelOf(score);
-  const gap=gapOf(l);
-  const margin=70;
+  const kolay=kolaylik(score);
+  const gap=boslukOf(score);
+  const margin=70+38*kolay; // kolay borularda boşluk kenarlardan uzak dursun
   const gapY=margin+Math.random()*(H-GROUND-2*margin-gap);
   pipes.push({x:W+20,gapY,gap,passed:false});
 }
 
 function update(){
   frames++;
-  groundX=(groundX-speedOf(levelOf(score)))%(W/40*1);
+  groundX=(groundX-hizOf(score))%(W/40*1);
   // yumusak egilme (hedef aciya yayla yaklas) + esneme sonumlenmesi
   let hedefAci;
   if(state==='ready') hedefAci=Math.sin(frames/22)*0.10;
@@ -248,9 +255,9 @@ function update(){
     bird.vy+=GRAVITY;
     bird.y+=bird.vy;
     if(bird.wing>0) bird.wing--;
-    const spd=speedOf(levelOf(score));
+    const spd=hizOf(score);
     for(const p of pipes) p.x-=spd;
-    if(pipes.length===0||pipes[pipes.length-1].x<W-PIPE_SPACING) spawnPipe();
+    if(pipes.length===0||pipes[pipes.length-1].x<W-aralikOf(score)) spawnPipe();
     if(pipes.length&&pipes[0].x<-PIPE_W-10) pipes.shift();
 
     // skor
