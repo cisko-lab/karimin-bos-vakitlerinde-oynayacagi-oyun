@@ -10,8 +10,19 @@ Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyu
 |---|---|---|
 | 🍬 Şeker Patlatma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html) | Match-3 (Candy Crush tarzı) |
 | 🐦 İsmetcan Kuş Uçurtma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/kus-ucur.html) | Flappy Bird tarzı |
+| 🏰 Prensesi Kurtarma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/prenses-kurtar.html) | Platform oyunu |
 
 *(İndirmek isterseniz herhangi bir `html` dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
+
+## 🏰 Prensesi Kurtarma Hakkında
+
+- Kötü cadı **Prenses Beyza**'yı kuleye kapatmış! Prens İsmetcan'ı koşturup zıplatarak 5 bölümü aş; kalenin önüne varınca prenses kule tepesinden aşağı iner ve onu kurtarırsın
+- Ok tuşları / A-D ile koş, Boşluk / Yukarı ok ile zıpla; telefonda ekrandaki ◀ ▶ ve ⬆ butonları (oyun alanına dokunmak da zıplatır)
+- Dikenlere, yaratıklara ve çukurlara dikkat — 3 kalbin var; yaratıkların üstüne basarak ezebilirsin
+- 💎 Elmasları topla, kalenin önüne varınca prenses kule tepesinden aşağı iner ve bölüm tamamlanır; ilerlemen tarayıcıda saklanır
+- 👑 Prens İsmetcan'ın başı `prens.png` görselinden kesilmiş `prens-kafa.png`; gövdesi, koşarken sallanan kolları ve zıplama pozları kodla çizilir
+- 🔊 Ses efektleri Web Audio ile çalınır (bölüm sonu ve ölümde `ses/` klasöründeki kayıtlar, diğerlerinde sentez ses) + HUD'dan sessize alma
+- 📱 Telefonda tam ekran, zoom engelleme ve otomatik güncelleme (Service Worker)
 
 ## 🐦 İsmetcan Kuş Uçurtma Hakkında
 

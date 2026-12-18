@@ -118,6 +118,7 @@ muteBtn.addEventListener('click',()=>{
   localStorage.setItem('kusSes',muted?'0':'1');
   muteBtn.textContent=muted?'🔇':'🔊';
   if(!muted) sesPuan();
+  tezahuratGuncelle();   // sessize alınca tezahürat da dursun, açınca devam etsin
 });
 
 const speedOf=l=>2.6+(l-1)*.35;
@@ -189,7 +190,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 /* Ses dosyalari (seker-patlat/ses/kanat.mp3 gibi) once Web Audio tamponuna cozulur;
    mobilde en guvenilir calma yolu budur (AudioContext her dokunusta uyandirilir).
    Dosya yoksa / cozulemezse sentez seslere duser. */
-const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','basla'];
+const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla'];
 const sesTampon={};   // Web Audio icin cozulmus ses dosyalari
 const sesDosya={};    // yedek: HTMLAudio (or. sayfa dogrudan file:// ile acildiysa)
 SES_ADLARI.forEach(k=>{
@@ -200,11 +201,11 @@ SES_ADLARI.forEach(k=>{
       const p=audioCtx.decodeAudioData(buf,res,rej);
       if(p&&p.then) p.then(res).catch(rej);
     });
-  }).then(dec=>{ sesTampon[k]=dec; }).catch(()=>{});
+  }).then(dec=>{ sesTampon[k]=dec; if(k==='tezahurat') tezahuratHazir(); }).catch(()=>{});
   // 2) yedek HTMLAudio on yukleme
   const a=new Audio();
   a.preload='auto';
-  a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; }, {once:true});
+  a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; if(k==='tezahurat') tezahuratHazir(); }, {once:true});
   a.src='ses/'+k+'.mp3';
 });
 function sentezYedek(k){
@@ -213,6 +214,7 @@ function sentezYedek(k){
   else if(k==='seviye'){ [660,880,1100,1320].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); }
   else if(k==='carpma'){ tone(150,.3,'sine',.22,55); noise(.18,.18,1400,180); }
   else if(k==='oyunsonu'){ [523,440,370,294].forEach((f,i)=>tone(f,.28,'triangle',.13,null,.12+i*.2)); }
+  else if(k==='oyunsonu2'){ [392,466,523,622].forEach((f,i)=>tone(f,.26,'sine',.12,null,.12+i*.18)); }
   else if(k==='basla'){ tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
 }
 function dosyaCal(k){
@@ -247,6 +249,104 @@ function sesCarpma(){ if(muted) return; if(!dosyaCal('carpma')) sentezYedek('car
 function sesOyunSonu(){ if(muted) return; if(!dosyaCal('oyunsonu')) sentezYedek('oyunsonu'); }
 function sesBasla(){ if(muted) return; if(!dosyaCal('basla')) sentezYedek('basla'); }
 
+/* Ölünce iki teselli sesi sırayla döner: bir ölümde oyunsonu, sonrakinde oyunsonu2 ("tekrar dene" kayıtları).
+   Sıra localStorage'da saklanır; sayfa yenilense bile dönüşümlü devam eder. */
+let olumSesSirada=0;
+try{ olumSesSirada=(+localStorage.getItem('kusOlumSes')||0)%2; }catch(e){}
+function sesOlum(){
+  if(muted) return true;
+  const sira=olumSesSirada;
+  olumSesSirada=1-sira;
+  try{ localStorage.setItem('kusOlumSes', String(olumSesSirada)); }catch(e){}
+  const once = sira===0 ? 'oyunsonu' : 'oyunsonu2';
+  const sonra = sira===0 ? 'oyunsonu2' : 'oyunsonu';
+  if(dosyaCal(once)) return true;
+  if(dosyaCal(sonra)) return true;          // biri yoksa öteki çalsın
+  sentezYedek(once);                        // ikisi de yoksa sentez
+  return false;
+}
+
+/* Arka plan tezahüratı (koro kaydı): oyun sırasında kısık sesle döngüde çalar,
+   ölünce / sessize alınınca durur. Ses dosyası yoksa hiçbir şey olmaz (sentez yok). */
+const TEZAHURAT_SES=0.20;      // normal (kısık) seviye (0..1)
+const TEZAHURAT_ZIRVE=0.78;    // arada yükseldiği tepe seviyesi (rahat duyulsun)
+const TEZAHURAT_BEKLE=6.5;     // her döngünün başında kısık kalınan süre (sn)
+const TEZAHURAT_YUKSEL=1.2;    // tepe seviyeye çıkma süresi (sn)
+const TEZAHURAT_ZIRVEDE=2.6;   // tepe seviyede kalma (sn)
+const TEZAHURAT_SONME=2.0;     // kısık seviyeye dönme (sn)
+const TEZAHURAT_DONGU=TEZAHURAT_BEKLE+TEZAHURAT_YUKSEL+TEZAHURAT_ZIRVEDE+TEZAHURAT_SONME; // 12.3 sn
+const TEZAHURAT_HIZ_ARTIS=0.014; // skor her 1 arttığında tezahürat hızı ne kadar artsın
+const TEZAHURAT_MAKS_HIZ=1.35;   // üst sınır (fazla cıvıklaşmasın)
+function tezahuratHiz(){ return Math.min(TEZAHURAT_MAKS_HIZ, 1 + Math.max(0, score||0)*TEZAHURAT_HIZ_ARTIS); }
+let tezahuratKaynak=null, tezahuratKazanc=null, tezahuratAudio=null, tezahuratCalıyor=false, tezahuratBaslangic=0;
+function tezahuratDurdur(){
+  tezahuratCalıyor=false;
+  tezahuratBaslangic=0;
+  if(tezahuratKaynak){
+    try{ tezahuratKaynak.stop(); }catch(e){}
+    try{ tezahuratKaynak.disconnect(); }catch(e){}
+    tezahuratKaynak=null;
+  }
+  if(tezahuratKazanc){ try{ tezahuratKazanc.disconnect(); }catch(e){} tezahuratKazanc=null; }
+  if(tezahuratAudio){ try{ tezahuratAudio.pause(); tezahuratAudio.currentTime=0; }catch(e){} }
+}
+function tezahuratCal(){
+  if(tezahuratCalıyor || muted || state!=='play') return;
+  const buf=sesTampon['tezahurat'];
+  if(buf){
+    try{
+      ensureAudio();
+      tezahuratKazanc=audioCtx.createGain();
+      tezahuratKazanc.gain.value=TEZAHURAT_SES;
+      tezahuratKaynak=audioCtx.createBufferSource();
+      tezahuratKaynak.buffer=buf; tezahuratKaynak.loop=true;
+      tezahuratKaynak.playbackRate.value=tezahuratHiz();
+      tezahuratKaynak.connect(tezahuratKazanc); tezahuratKazanc.connect(audioCtx.destination);
+      tezahuratKaynak.start(0);
+      tezahuratCalıyor=true; tezahuratBaslangic=performance.now();
+      return;
+    }catch(e){}
+  }
+  const a=sesDosya['tezahurat'];
+  if(a){
+    try{
+      tezahuratAudio=a; a.loop=true; a.volume=TEZAHURAT_SES;
+      a.preservesPitch=false; a.mozPreservesPitch=false; a.webkitPreservesPitch=false;
+      a.playbackRate=tezahuratHiz();
+      const p=a.play();
+      if(p&&p.then) p.catch(()=>{});
+      tezahuratCalıyor=true; tezahuratBaslangic=performance.now();
+    }catch(e){}
+  }
+}
+/* Ses seviyesi zarfı: kısık başlar, ~6.5 sn sonra yumuşakça yükselir, kısa süre yüksek kalır, sonra yine kısılır */
+function tezahuratSeviye(){
+  const t=((performance.now()-tezahuratBaslangic)/1000)%TEZAHURAT_DONGU;
+  if(t<TEZAHURAT_BEKLE) return TEZAHURAT_SES;
+  let x=t-TEZAHURAT_BEKLE;
+  if(x<TEZAHURAT_YUKSEL){ let s=x/TEZAHURAT_YUKSEL; s=s*s*(3-2*s); return TEZAHURAT_SES+(TEZAHURAT_ZIRVE-TEZAHURAT_SES)*s; }
+  x-=TEZAHURAT_YUKSEL;
+  if(x<TEZAHURAT_ZIRVEDE) return TEZAHURAT_ZIRVE;
+  x-=TEZAHURAT_ZIRVEDE;
+  let s=Math.max(0,Math.min(1,x/TEZAHURAT_SONME)); s=s*s*(3-2*s);
+  return TEZAHURAT_ZIRVE-(TEZAHURAT_ZIRVE-TEZAHURAT_SES)*s;
+}
+function tezahuratSesGuncelle(){
+  if(!tezahuratCalıyor) return;
+  const v=tezahuratSeviye();
+  if(tezahuratKazanc){ try{ tezahuratKazanc.gain.value=v; }catch(e){} }
+  if(tezahuratAudio){ try{ tezahuratAudio.volume=Math.max(0,Math.min(1,v)); }catch(e){} }
+  // skor arttıkça tezahürat hızlanır
+  const h=tezahuratHiz();
+  if(tezahuratKaynak){ try{ tezahuratKaynak.playbackRate.value=h; }catch(e){} }
+  if(tezahuratAudio){ try{ tezahuratAudio.playbackRate=h; }catch(e){} }
+}
+function tezahuratHazir(){ tezahuratCal(); }   // kayıt sonradan yüklendiyse oyun sırasında başlat
+function tezahuratGuncelle(){
+  if(state==='play'){ if(muted) tezahuratDurdur(); else if(!tezahuratCalıyor) tezahuratCal(); }
+  else tezahuratDurdur();
+}
+
 function reset(){
   if(bekleyenBoyut) boyutUygula();
   bird={x:100,y:H/2-60,vy:0,r:14,wing:0,squash:0,rot:0};
@@ -265,6 +365,7 @@ function startGame(){
   sesBasla();
   reset();
   state='play';
+  tezahuratDurdur(); tezahuratCal();   // arka planda kısık koro tezahüratı
   overlay.classList.add('hidden');
   document.getElementById('olumImg').style.display='none';
   resultEl.style.display='none';
@@ -272,11 +373,11 @@ function startGame(){
 
 function die(){
   state='dead';
+  tezahuratDurdur();   // tezahürat susar, teselli sesi çalar
   // carpma toz patlamasi
   for(let i=0;i<12;i++) parcalar.push({x:bird.x,y:bird.y,vx:(Math.random()-.5)*6,vy:-Math.random()*5+1,r:2+Math.random()*3.5,life:22+Math.random()*16,max:38});
   if(!muted){
-    if(dosyaCal('oyunsonu')){ /* dosya varsa sadece o calar */ }
-    else { sesCarpma(); sesOyunSonu(); }
+    if(!sesOlum()){ sesCarpma(); }   /* sırayla oyunsonu / oyunsonu2; ikisi de yoksa çarpma + sentez */
   }
   if(score>best){ best=score; localStorage.setItem('kusRekor',best); }
   updateHud();
@@ -339,6 +440,7 @@ function update(){
   for(const q of parcalar){ q.x+=q.vx; q.y+=q.vy; q.vy+=.03; q.life--; }
   parcalar=parcalar.filter(q=>q.life>0);
   if(state==='play'){
+    tezahuratSesGuncelle();   // tezahürat arada yükselsin
     bird.vy+=GRAVITY;
     bird.y+=bird.vy;
     if(bird.wing>0) bird.wing--;
