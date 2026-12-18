@@ -112,6 +112,7 @@ const canvas=document.getElementById('game');
 const ctx=canvas.getContext('2d');
 let W=canvas.width, H=canvas.height;
 let pixelRatio=1, bekleyenBoyut=false;
+let altBosluk=0;   // telefonda dokunmatik butonlar oyunu kapatmasın diye zemin yukarı taşınır (oyun px)
 const elBolum=document.getElementById('bolum');
 const elElmas=document.getElementById('elmas');
 const elCan=document.getElementById('can');
@@ -312,7 +313,7 @@ function prensesKonum(){
   return ust+(yZ-ust)*p;
 }
 
-function zeminY(){ return H-ZEMIN_H; }
+function zeminY(){ return H-ZEMIN_H-altBosluk; }   // altBosluk: butonların altında kalan toprak şeridi
 
 function guncelleHud(){
   elBolum.textContent=(bolumIdx+1)+'/'+toplamBolum;
@@ -594,8 +595,8 @@ function update(){
     }
   }
 
-  // çukura düşme
-  if(oyuncu.y-OYUNCU_H/2>H+20){ cukuraDustu(); if(state!=='play') return; }
+  // çukura düşme (zemin yüzeyinin 84 px altına inince — altBosluk'tan bağımsız)
+  if(oyuncu.y-OYUNCU_H/2>zY+ZEMIN_H+20){ cukuraDustu(); if(state!=='play') return; }
 
   // prenses / kale: oyuncu kalenin önüne gelince prenses kule tepesinden aşağı iner
   const prensesX=tanim.uzunluk-81, prensesY=zY-20;
@@ -844,10 +845,10 @@ function draw(){
     ctx.fillStyle='#4c1d95'; ctx.fillRect(x0,yZ,gw,H-yZ);
     ctx.fillStyle='#22c55e'; ctx.fillRect(x0,yZ,gw,9);
     ctx.fillStyle='rgba(255,255,255,.22)'; ctx.fillRect(x0,yZ,gw,3);
+    // toprak dokusu: zemin yüzeyinden ekranın altına kadar (butonların arkasında da devam eder)
     ctx.fillStyle='rgba(0,0,0,.18)';
-    for(let tx=x0+14; tx<x0+gw-28; tx+=38){
-      ctx.fillRect(tx, yZ+24, 20, 6);
-      ctx.fillRect(tx+16, yZ+44, 18, 6);
+    for(let ty=yZ+24, sira=0; ty<H-6; ty+=20, sira++){
+      for(let tx=x0+14+(sira%2?16:0); tx<x0+gw-28; tx+=38) ctx.fillRect(tx, ty, sira%2?18:20, 6);
     }
   }
 
@@ -976,17 +977,27 @@ function boyutUygula(){
     const vw=stage.clientWidth||innerWidth, vh=stage.clientHeight||innerHeight;
     const h=Math.round(Math.max(480,Math.min(1100,420*vh/vw)));
     const q=Math.min(1.5,window.devicePixelRatio||1);
-    if(state==='play' && (Math.abs(h-H)>1 || q!==pixelRatio)){ bekleyenBoyut=true; return; }
+    // Dokunmatik butonlar (◀ ▶ ⬆) oyun alanını kapatmasın: zemin, butonların üstüne gelecek kadar yukarı taşınır.
+    // Kapladıkları alt şerit = zıpla butonu yüksekliği (78) + alt boşluk (safe-area + 14) + nefes payı (14) CSS px.
+    let alt=0;
+    if(matchMedia('(pointer:coarse)').matches){
+      const olcek=vw/420;   // 1 oyun px kaç CSS px
+      const pb=parseFloat(getComputedStyle(dokunmaEl).paddingBottom)||14;
+      alt=Math.round(Math.min(h*0.28, (78+pb+14)/olcek));
+    }
+    if(state==='play' && (Math.abs(h-H)>1 || q!==pixelRatio || alt!==altBosluk)){ bekleyenBoyut=true; return; }
     bekleyenBoyut=false;
+    altBosluk=alt;
     setGameSize(420,h,q);
     canvas.style.width=vw+'px'; canvas.style.height=vh+'px';
   }else{
     canvas.style.width=''; canvas.style.height='';
-    if(W!==420||H!==640||pixelRatio!==1){
+    if(W!==420||H!==640||pixelRatio!==1||altBosluk!==0){
       if(state==='play'){ bekleyenBoyut=true; return; }
       setGameSize(420,640,1);
     }
     bekleyenBoyut=false;
+    altBosluk=0;
     const s=Math.min(1,(innerWidth-16)/460,(innerHeight-150)/700);
     stage.style.transform=`scale(${Math.max(s,.5)})`;
   }
