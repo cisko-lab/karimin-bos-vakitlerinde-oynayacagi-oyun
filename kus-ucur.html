@@ -45,6 +45,7 @@
     <div class="pill"><small>SKOR</small><span id="score">0</span></div>
     <div class="pill"><small>SEVİYE</small><span id="level">1</span></div>
     <div class="pill"><small>REKOR</small><span id="best">0</span></div>
+    <button class="btn" id="muteBtn">🔊</button>
     <a class="btn back" href="index.html">🏠 Menü</a>
   </div>
   <div id="wrap">
@@ -73,6 +74,7 @@ const bestEl=document.getElementById('best');
 const overlay=document.getElementById('overlay');
 const resultEl=document.getElementById('result');
 const startBtn=document.getElementById('startBtn');
+const muteBtn=document.getElementById('muteBtn');
 
 let best=+(localStorage.getItem('kusRekor')||0);
 bestEl.textContent=best;
@@ -84,7 +86,14 @@ kafaImg.src='kafa.png';
 
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
 let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0;
-let muted=false, audioCtx=null;
+let muted=localStorage.getItem('kusSes')==='0', audioCtx=null;
+muteBtn.textContent=muted?'🔇':'🔊';
+muteBtn.addEventListener('click',()=>{
+  muted=!muted;
+  localStorage.setItem('kusSes',muted?'0':'1');
+  muteBtn.textContent=muted?'🔇':'🔊';
+  if(!muted) sesPuan();
+});
 
 const speedOf=l=>2.6+(l-1)*.35;
 const gapOf=l=>Math.max(118,168-(l-1)*6);
@@ -94,18 +103,64 @@ function ensureAudio(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state==='suspended') audioCtx.resume();
 }
-function tone(f,d,type='triangle',vol=.15){
+function tone(f,d,type='triangle',vol=.15,slideTo=null,delay=0){
   if(muted) return;
   try{
     ensureAudio();
+    const t0=audioCtx.currentTime+delay;
     const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-    o.type=type; o.frequency.value=f;
-    g.gain.setValueAtTime(vol,audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);
+    o.type=type; o.frequency.setValueAtTime(f,t0);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t0+d);
+    g.gain.setValueAtTime(vol,t0);
+    g.gain.exponentialRampToValueAtTime(.001,t0+d);
     o.connect(g); g.connect(audioCtx.destination);
-    o.start(); o.stop(audioCtx.currentTime+d);
+    o.start(t0); o.stop(t0+d+.02);
   }catch(e){}
 }
+function noise(d,vol=.12,f0=800,f1=2400,delay=0){
+  if(muted) return;
+  try{
+    ensureAudio();
+    const t0=audioCtx.currentTime+delay;
+    const len=Math.max(1,Math.floor(audioCtx.sampleRate*d));
+    const buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+    const ch=buf.getChannelData(0);
+    for(let i=0;i<len;i++) ch[i]=Math.random()*2-1;
+    const src=audioCtx.createBufferSource(); src.buffer=buf;
+    const bp=audioCtx.createBiquadFilter(); bp.type='bandpass';
+    bp.frequency.setValueAtTime(f0,t0);
+    bp.frequency.exponentialRampToValueAtTime(f1,t0+d);
+    bp.Q.value=1.2;
+    const g=audioCtx.createGain(); g.gain.setValueAtTime(vol,t0);
+    g.gain.exponentialRampToValueAtTime(.001,t0+d);
+    src.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
+    src.start(t0); src.stop(t0+d+.02);
+  }catch(e){}
+}
+
+/* --- oyun sesleri --- */
+/* Kullanici ses dosyasi koyarsa (seker-patlat/ses/kanat.mp3 gibi) once onu calar,
+   yoksa asagidaki sentez seslere duser. */
+const sesDosya={};
+['kanat','puan','seviye','carpma','oyunsonu','basla'].forEach(k=>{
+  const a=new Audio();
+  a.preload='auto';
+  a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; }, {once:true});
+  a.src='ses/'+k+'.mp3';
+});
+function dosyaCal(k){
+  const a=sesDosya[k];
+  if(!a) return false;
+  try{ const c=a.cloneNode(); c.volume=.7; const p=c.play(); if(p&&p.catch) p.catch(()=>{}); return true; }
+  catch(e){ return false; }
+}
+
+function sesKanat(){ if(muted) return; if(dosyaCal('kanat')) return; tone(520,.09,'triangle',.13,940); noise(.09,.06,900,2600); }
+function sesPuan(){ if(muted) return; if(dosyaCal('puan')) return; tone(1046,.09,'sine',.12); tone(1568,.14,'sine',.10,null,.06); }
+function sesSeviye(){ if(muted) return; if(dosyaCal('seviye')) return; [660,880,1100,1320].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); }
+function sesCarpma(){ if(muted) return; if(dosyaCal('carpma')) return; tone(150,.3,'sine',.22,55); noise(.18,.18,1400,180); }
+function sesOyunSonu(){ if(muted) return; if(dosyaCal('oyunsonu')) return; [523,440,370,294].forEach((f,i)=>tone(f,.28,'triangle',.13,null,.12+i*.2)); }
+function sesBasla(){ if(muted) return; if(dosyaCal('basla')) return; tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
 
 function reset(){
   bird={x:100,y:H/2-60,vy:0,r:14,wing:0};
@@ -120,6 +175,7 @@ function updateHud(){
 
 function startGame(){
   ensureAudio();
+  sesBasla();
   reset();
   state='play';
   overlay.classList.add('hidden');
@@ -129,7 +185,8 @@ function startGame(){
 
 function die(){
   state='dead';
-  tone(180,.35,'sawtooth',.2);
+  sesCarpma();
+  sesOyunSonu();
   if(score>best){ best=score; localStorage.setItem('kusRekor',best); }
   updateHud();
   const olumImg=document.getElementById('olumImg');
@@ -142,7 +199,7 @@ function die(){
 
 function flap(){
   if(state==='ready'){ startGame(); return; }
-  if(state==='play'){ bird.vy=FLAP; bird.wing=8; tone(620,.08); }
+  if(state==='play'){ bird.vy=FLAP; bird.wing=8; sesKanat(); }
 }
 
 canvas.addEventListener('pointerdown',()=>{
@@ -179,7 +236,7 @@ function update(){
       if(!p.passed&&p.x+PIPE_W<bird.x-bird.r){
         p.passed=true; score++;
         updateHud();
-        tone(880,.1); if(score%5===0) tone(1200,.18);
+        sesPuan(); if(score%5===0) sesSeviye();
       }
     }
     // çarpışma
