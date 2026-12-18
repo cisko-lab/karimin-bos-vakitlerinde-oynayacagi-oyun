@@ -2,15 +2,18 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>İsmetcan Kuş Uçurtma 🐦</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
+  html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
   body{
     min-height:100vh;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(135deg,#3b0764,#7e22ce 45%,#ec4899);
     font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
   }
+  button,a,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
   #stage{transform-origin:top center;text-align:center}
   h1{color:#fff;font-size:26px;margin-bottom:10px;text-shadow:0 3px 8px rgba(0,0,0,.35)}
   #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
@@ -36,6 +39,27 @@
   #overlay p{opacity:.85;max-width:320px;line-height:1.5}
   #result{font-size:40px;font-weight:800;color:#fbbf24}
   #menubtn{margin-top:4px}
+
+  /* Telefon (dikey): oyun gerçekten tam ekran — çerçeve yok, HUD oyunun üstünde */
+  @media (orientation:portrait) and (max-width:720px), (orientation:portrait) and (pointer:coarse){
+    html,body{height:100%;background:#c084fc}
+    body{display:block;min-height:0}
+    #stage{position:fixed;inset:0;width:100vw;height:100vh;height:100svh;transform:none!important}
+    h1{display:none}
+    #hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;z-index:30;
+         margin:0;gap:6px;justify-content:center;align-items:stretch;pointer-events:none}
+    .pill{flex:1 1 0;min-width:0;padding:4px 4px 5px;font-size:14px;border-radius:10px;
+          background:rgba(40,0,65,.38);border-color:rgba(255,255,255,.22);backdrop-filter:blur(4px)}
+    .pill small{font-size:9px;letter-spacing:.4px}
+    #hud .btn{pointer-events:auto;flex:0 0 auto;padding:6px 10px;font-size:15px}
+    #wrap{position:absolute;inset:0;display:block;width:100%;height:100%;
+          border-radius:0;border:none;box-shadow:none;background:#c084fc}
+    canvas{width:100%;height:100%;max-width:none}
+    #overlay{overflow-y:auto;-webkit-overflow-scrolling:touch;
+             padding:calc(env(safe-area-inset-top,0px) + 68px) 20px calc(env(safe-area-inset-bottom,0px) + 20px)}
+    #overlay h2{font-size:24px}
+    #overlay p{font-size:14px}
+  }
 </style>
 </head>
 <body>
@@ -66,7 +90,8 @@
 <script>
 const canvas=document.getElementById('game');
 const ctx=canvas.getContext('2d');
-const W=canvas.width, H=canvas.height;
+let W=canvas.width, H=canvas.height;   // tam ekranda telefonun oranına göre değişir
+let pixelRatio=1, bekleyenBoyut=false; // net çizim çarpanı + oyun sırasında ertelenen boyut
 const GROUND=80;
 const scoreEl=document.getElementById('score');
 const levelEl=document.getElementById('level');
@@ -169,6 +194,7 @@ function sesOyunSonu(){ if(muted) return; if(dosyaCal('oyunsonu')) return; [523,
 function sesBasla(){ if(muted) return; if(dosyaCal('basla')) return; tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
 
 function reset(){
+  if(bekleyenBoyut) boyutUygula();
   bird={x:100,y:H/2-60,vy:0,r:14,wing:0,squash:0,rot:0};
   parcalar=[];
   pipes=[]; score=0; frames=0;
@@ -221,10 +247,17 @@ function flap(){
   }
 }
 
-canvas.addEventListener('pointerdown',()=>{
+canvas.addEventListener('pointerdown',e=>{
+  e.preventDefault();
   if(state==='play') flap();
   else if(state==='ready') flap();
 });
+/* Telefonda dokununca ekranin yaklasmasi (cift dokunma zoom / pinch) engellenir */
+canvas.addEventListener('touchend',e=>{ e.preventDefault(); },{passive:false});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('gesturestart',e=>e.preventDefault());
+document.addEventListener('dblclick',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>{ if(e.touches.length>1) e.preventDefault(); },{passive:false});
 addEventListener('keydown',e=>{
   if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); if(state!=='dead') flap(); }
 });
@@ -284,6 +317,7 @@ function update(){
 }
 
 function draw(){
+  ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0); // net çizim (yüksek yoğunluklu ekranlar)
   // gökyüzü
   const sky=ctx.createLinearGradient(0,0,0,H);
   sky.addColorStop(0,'#c084fc'); sky.addColorStop(.6,'#a855f7'); sky.addColorStop(1,'#f472b6');
@@ -366,15 +400,44 @@ function roundRect(x,y,w,h,r){
 }
 
 function loop(){ update(); draw(); requestAnimationFrame(loop); }
+
+/* ---------- responsive: telefonda tam ekran, bilgisayarda çerçeveli ---------- */
+const tamEkranMq=matchMedia('(orientation:portrait) and (max-width:720px), (orientation:portrait) and (pointer:coarse)');
+function setGameSize(w,h,q){
+  W=w; H=h; pixelRatio=q;
+  canvas.width=Math.round(w*q); canvas.height=Math.round(h*q);
+}
+function boyutUygula(){
+  const stage=document.getElementById('stage');
+  if(tamEkranMq.matches){
+    // TELEFON: tuval ekranı kaplar; oyun alanı (420 x H) telefonun en-boy oranına uzar
+    stage.style.transform='';
+    const vw=stage.clientWidth||innerWidth, vh=stage.clientHeight||innerHeight;
+    const h=Math.round(Math.max(480,Math.min(1100,420*vh/vw)));
+    const q=Math.min(1.5,window.devicePixelRatio||1);
+    if(state==='play' && (Math.abs(h-H)>1 || q!==pixelRatio)){ bekleyenBoyut=true; return; }
+    bekleyenBoyut=false;
+    setGameSize(420,h,q);
+    canvas.style.width=vw+'px'; canvas.style.height=vh+'px';
+  }else{
+    // BİLGİSAYAR: 420x640 sabit çerçeve, sayfa içinde ölçeklenir
+    canvas.style.width=''; canvas.style.height='';
+    if(W!==420||H!==640||pixelRatio!==1){
+      if(state==='play'){ bekleyenBoyut=true; return; }
+      setGameSize(420,640,1);
+    }
+    bekleyenBoyut=false;
+    const s=Math.min(1,(innerWidth-16)/460,(innerHeight-140)/660);
+    stage.style.transform=`scale(${Math.max(s,.55)})`;
+  }
+}
+addEventListener('resize',boyutUygula);
+addEventListener('orientationchange',()=>setTimeout(boyutUygula,150));
+if(window.visualViewport) visualViewport.addEventListener('resize',boyutUygula);
+
+boyutUygula();
 reset();
 loop();
-
-/* responsive ölçekleme */
-function fit(){
-  const s=Math.min(1,(innerWidth-16)/460,(innerHeight-140)/660);
-  document.getElementById('stage').style.transform=`scale(${Math.max(s,.55)})`;
-}
-addEventListener('resize',fit); fit();
 </script>
 </body>
 </html>
