@@ -54,7 +54,7 @@
       <span class="btn">▶ Oyna</span>
     </a>
     <a class="card" href="prenses-kurtar.html">
-      <img class="kapak" src="prenses-kapak.jpg" alt="Prensesi Kurtarma kapak resmi">
+      <img class="kapak" src="prenses-kapak.jpg?v=3" alt="Prensesi Kurtarma kapak resmi">
       <h2>Prensesi Kurtarma</h2>
       <p>Platform macerası! Prens İsmetcan koşup zıplayarak dikenleri ve yaratıkları aşsın, elmasları toplasın, 5 bölüm sonunda Prenses Beyza'yı kaleden kurtarsın!</p>
       <span class="btn">▶ Oyna</span>
@@ -63,12 +63,34 @@
   <footer>💜 Bu oyunlar sadece karım <b>Beyza Hilal Özdemir</b>'in oynaması için yapılmıştır — tek tıkla oynanır, kuruluma gerek yok</footer>
 </div>
 <script>
-/* Ana ekrandaki kısayol hep güncel kalsın: sayfa her açılışta ağdan tazelenir, adres değişmez */
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
-  });
-}
+/* Güncel kalma: Service Worker + açık sekmede otomatik yenileme.
+   1) Sayfa her açılışta ağdan tazelenir (sw.js), adres hep aynı kalır.
+   2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
+      surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
+(function(){
+  var SURUM='2026-12-18.3';
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',function(){
+      navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
+    });
+    var bastanKontrollu=!!navigator.serviceWorker.controller, yenilendi=false;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(bastanKontrollu && !yenilendi){ yenilendi=true; location.reload(); }
+    });
+  }
+  var bakiliyor=false;
+  function surumBak(){
+    if(bakiliyor || document.visibilityState!=='visible' || !navigator.onLine) return;
+    bakiliyor=true;
+    fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      if(j && j.surum && j.surum!==SURUM){ location.reload(); }
+    }).catch(function(){}).then(function(){ bakiliyor=false; });
+  }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') surumBak(); });
+  window.addEventListener('focus',surumBak);
+  window.addEventListener('online',surumBak);
+  setInterval(surumBak, 60000);
+})();
 </script>
 </body>
 </html>

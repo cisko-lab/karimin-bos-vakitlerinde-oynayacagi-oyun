@@ -104,10 +104,18 @@ const muteBtn=document.getElementById('muteBtn');
 let best=+(localStorage.getItem('kusRekor')||0);
 bestEl.textContent=best;
 
+// Dosya sürümü: resim/ses değişince artırılır → telefonlardaki eski önbellek atlanır
+const DOSYA_SURUM='3';
 // kafa karakteri (kafa.png varsa onu kullan, yoksa kus emojisi)
+// Yüklenemezse (ör. telefonda takılı kalmış eski önbellek/404) önbelleği atlayarak bir kez daha dene
 let kafaImg=new Image(), kafaHazir=false;
 kafaImg.onload=()=>{ kafaHazir=true; };
-kafaImg.src='kafa.png';
+kafaImg.onerror=()=>{
+  if(kafaImg.dataset.yeniden) return;
+  kafaImg.dataset.yeniden='1';
+  kafaImg.src='kafa.png?y='+Date.now();
+};
+kafaImg.src='kafa.png?v='+DOSYA_SURUM;
 
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
 let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0, parcalar=[];
@@ -193,9 +201,14 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla'];
 const sesTampon={};   // Web Audio icin cozulmus ses dosyalari
 const sesDosya={};    // yedek: HTMLAudio (or. sayfa dogrudan file:// ile acildiysa)
+// Ses dosyasını indir: önce sürümlü adres (önbelleği atla), olmazsa tazelik ekli adresle bir kez daha dene
+function sesIndir(k){
+  const dene=u=>fetch(u,{cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error(r.status||404); return r.arrayBuffer(); });
+  return dene('ses/'+k+'.mp3?v='+DOSYA_SURUM).catch(()=>dene('ses/'+k+'.mp3?y='+Date.now()));
+}
 SES_ADLARI.forEach(k=>{
   // 1) Web Audio tamponu
-  fetch('ses/'+k+'.mp3').then(r=>{ if(!r.ok) throw new Error('404'); return r.arrayBuffer(); }).then(buf=>{
+  sesIndir(k).then(buf=>{
     if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
     return new Promise((res,rej)=>{
       const p=audioCtx.decodeAudioData(buf,res,rej);
@@ -206,7 +219,12 @@ SES_ADLARI.forEach(k=>{
   const a=new Audio();
   a.preload='auto';
   a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; if(k==='tezahurat') tezahuratHazir(); }, {once:true});
-  a.src='ses/'+k+'.mp3';
+  a.addEventListener('error',()=>{
+    if(a.dataset.yeniden) return;
+    a.dataset.yeniden='1';
+    try{ a.src='ses/'+k+'.mp3?y='+Date.now(); }catch(e){}
+  });
+  a.src='ses/'+k+'.mp3?v='+DOSYA_SURUM;
 });
 function sentezYedek(k){
   if(k==='kanat'){ tone(520,.09,'triangle',.13,940); noise(.09,.06,900,2600); }
@@ -596,12 +614,34 @@ reset();
 loop();
 </script>
 <script>
-/* Ana ekrandaki kısayol hep güncel kalsın: sayfa her açılışta ağdan tazelenir, adres değişmez */
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
-  });
-}
+/* Güncel kalma: Service Worker + açık sekmede otomatik yenileme.
+   1) Sayfa her açılışta ağdan tazelenir (sw.js), adres hep aynı kalır.
+   2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
+      surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
+(function(){
+  var SURUM='2026-12-18.3';
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',function(){
+      navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
+    });
+    var bastanKontrollu=!!navigator.serviceWorker.controller, yenilendi=false;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(bastanKontrollu && !yenilendi){ yenilendi=true; location.reload(); }
+    });
+  }
+  var bakiliyor=false;
+  function surumBak(){
+    if(bakiliyor || document.visibilityState!=='visible' || !navigator.onLine) return;
+    bakiliyor=true;
+    fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      if(j && j.surum && j.surum!==SURUM){ location.reload(); }
+    }).catch(function(){}).then(function(){ bakiliyor=false; });
+  }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') surumBak(); });
+  window.addEventListener('focus',surumBak);
+  window.addEventListener('online',surumBak);
+  setInterval(surumBak, 60000);
+})();
 </script>
 </body>
 </html>

@@ -89,9 +89,9 @@
   <div id="wrap">
     <canvas id="game" width="420" height="640"></canvas>
     <div id="overlay">
-      <img id="kapak" src="prenses-kapak.jpg" alt="Prensesi Kurtarma: Prenses Beyza kalede, Prens İsmetcan onu kurtarmaya gelmiş">
+      <img id="kapak" src="prenses-kapak.jpg?v=3" alt="Prensesi Kurtarma: Prenses Beyza kalede, Prens İsmetcan onu kurtarmaya gelmiş">
       <p id="introP">Kötü cadı, <b>Prenses Beyza</b>'yı kaleye kapatmış! Prens İsmetcan koşup zıplayarak dikenleri ve yaratıkları aşsın, elmasları toplasın, kalenin önüne varınca prensesi kurtarsın! 💜</p>
-      <img id="olumImg" src="oldu.png" alt=""
+      <img id="olumImg" src="oldu.png?v=3" alt=""
            style="display:none;max-width:240px;max-height:190px;border-radius:14px;border:3px solid rgba(255,255,255,.55);box-shadow:0 12px 32px rgba(0,0,0,.45)">
       <div id="result" style="display:none"></div>
       <button class="btn" id="startBtn" style="font-size:18px;padding:12px 28px">▶ BAŞLA</button>
@@ -125,16 +125,36 @@ const olumImg=document.getElementById('olumImg');
 const introP=document.getElementById('introP');
 const kapak=document.getElementById('kapak');
 
+// Dosya sürümü: resim/ses değişince artırılır → telefonlardaki eski önbellek atlanır
+const DOSYA_SURUM='3';
+// Yüklenemeyen görseli (ör. telefonda takılı kalmış eski önbellek/404) önbelleği atlayarak bir kez daha dene
+function resimDene(img, yol, hazir){
+  img.onload=()=>{ hazir(); };
+  img.onerror=()=>{
+    if(img.dataset.yeniden) return;
+    img.dataset.yeniden='1';
+    img.src=yol+'?y='+Date.now();
+  };
+  img.src=yol+'?v='+DOSYA_SURUM;
+}
+// kapak / ölüm görselleri de aynı şekilde kendini onarsın
+const kapakYol='prenses-kapak.jpg', olumYol='oldu.png';
+[[kapak,kapakYol],[olumImg,olumYol]].forEach(([im,yol])=>{
+  im.addEventListener('error',()=>{
+    if(im.dataset.yeniden) return;
+    im.dataset.yeniden='1';
+    im.src=yol+'?y='+Date.now();
+  });
+});
+
 // kafa karakteri
 // Prens İsmetcan'ın başı (görselden kesilmiş şeffaf PNG); gövdesi ve koşu animasyonu kodla çizilir
 let prensKafaImg=new Image(), prenKafaHazir=false;
-prensKafaImg.onload=()=>{ prenKafaHazir=true; };
-prensKafaImg.src='prens-kafa.png';
+resimDene(prensKafaImg, 'prens-kafa.png', ()=>{ prenKafaHazir=true; });
 
 // kurtarılacak Prenses Beyza (kalenin kule tepesinde durur)
 let prensesImg=new Image(), prensesHazir=false;
-prensesImg.onload=()=>{ prensesHazir=true; };
-prensesImg.src='prenses.png';
+resimDene(prensesImg, 'prenses.png', ()=>{ prensesHazir=true; });
 
 const YERCEKIMI=0.62, ZIPLAMA=-11.6, KOSU=3.3, MAKS_DUSUS=16, OYUNCU_W=26, OYUNCU_H=34, ZEMIN_H=64;
 
@@ -204,8 +224,13 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 const SES_ADLARI=['zipla','elmas','ezme','hasar','seviye','oyunsonu','basla'];
 const sesTampon={};
 const sesDosya={};
+// Ses dosyasını indir: önce sürümlü adres (önbelleği atla), olmazsa tazelik ekli adresle bir kez daha dene
+function sesIndir(k){
+  const dene=u=>fetch(u,{cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error(r.status||404); return r.arrayBuffer(); });
+  return dene('ses/'+k+'.mp3?v='+DOSYA_SURUM).catch(()=>dene('ses/'+k+'.mp3?y='+Date.now()));
+}
 SES_ADLARI.forEach(k=>{
-  fetch('ses/'+k+'.mp3').then(r=>{ if(!r.ok) throw new Error('404'); return r.arrayBuffer(); }).then(buf=>{
+  sesIndir(k).then(buf=>{
     if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
     return new Promise((res,rej)=>{
       const p=audioCtx.decodeAudioData(buf,res,rej);
@@ -215,7 +240,12 @@ SES_ADLARI.forEach(k=>{
   const a=new Audio();
   a.preload='auto';
   a.addEventListener('canplaythrough',()=>{ sesDosya[k]=a; }, {once:true});
-  a.src='ses/'+k+'.mp3';
+  a.addEventListener('error',()=>{
+    if(a.dataset.yeniden) return;
+    a.dataset.yeniden='1';
+    try{ a.src='ses/'+k+'.mp3?y='+Date.now(); }catch(e){}
+  });
+  a.src='ses/'+k+'.mp3?v='+DOSYA_SURUM;
 });
 function sentezYedek(k){
   if(k==='zipla'){ tone(420,.12,'triangle',.14,790); noise(.06,.04,1200,2600); }
@@ -1026,12 +1056,34 @@ startBtn.textContent = ilkBolum>0 ? ('▶ DEVAM ET • BÖLÜM '+(ilkBolum+1)) :
 requestAnimationFrame(loop);
 </script>
 <script>
-/* Service Worker: sayfa her açılışta ağdan tazelenir, adres hep aynı kalır */
-if('serviceWorker' in navigator){
-  window.addEventListener('load',function(){
-    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(function(){});
-  });
-}
+/* Güncel kalma: Service Worker + açık sekmede otomatik yenileme.
+   1) Sayfa her açılışta ağdan tazelenir (sw.js), adres hep aynı kalır.
+   2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
+      surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
+(function(){
+  var SURUM='2026-12-18.3';
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',function(){
+      navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
+    });
+    var bastanKontrollu=!!navigator.serviceWorker.controller, yenilendi=false;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(bastanKontrollu && !yenilendi){ yenilendi=true; location.reload(); }
+    });
+  }
+  var bakiliyor=false;
+  function surumBak(){
+    if(bakiliyor || document.visibilityState!=='visible' || !navigator.onLine) return;
+    bakiliyor=true;
+    fetch('surum.json?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.json():null; }).then(function(j){
+      if(j && j.surum && j.surum!==SURUM){ location.reload(); }
+    }).catch(function(){}).then(function(){ bakiliyor=false; });
+  }
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') surumBak(); });
+  window.addEventListener('focus',surumBak);
+  window.addEventListener('online',surumBak);
+  setInterval(surumBak, 60000);
+})();
 </script>
 </body>
 </html>
