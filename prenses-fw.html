@@ -140,7 +140,7 @@ const olumImg=document.getElementById('olumImg');
 const introP=document.getElementById('introP');
 const kapak=document.getElementById('kapak');
 
-const DOSYA_SURUM='6';
+const DOSYA_SURUM='8';
 function resimDene(img, yol, hazir){
   img.onload=()=>{ hazir(); };
   img.onerror=()=>{ if(img.dataset.yeniden) return; img.dataset.yeniden='1'; img.src=yol+'?y='+Date.now(); };
@@ -236,7 +236,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
   }catch(e){}
 }
 /* kayıtlı ses dosyaları (ses/ klasörü) — varsa çalınır, yoksa sentez kullanılır */
-const SES_ADLARI=['zipla','elmas','ezme','hasar','seviye','oyunsonu','puan','canavarlari-oldurdum','canim-yandi','prensesi-kurtarma-zamani','paralar'];
+const SES_ADLARI=['zipla','elmas','ezme','hasar','seviye','oyunsonu','puan','canavarlari-oldurdum','canim-yandi','prensesi-kurtarma-zamani','paralar','kilic-sallama'];
 const sesTampon={}, sesDosya={};
 function sesIndir(k){
   const dene=u=>fetch(u,{cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error(r.status||404); return r.arrayBuffer(); });
@@ -347,6 +347,8 @@ function sesCanimYandi(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('canim-ya
 function sesPrensesZamani(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('prensesi-kurtarma-zamani', d)){ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); } }); }
 /* Sandık açılınca çalan ses ("paralar!" kaydı; yoksa sandık melodisi) */
 function sesParalar(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('paralar', d)){ [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); } }); }
+/* Her 5 kılıç sallamada bir çalan ses ("kilic-sallama" kaydı; yoksa kısa kılıç ıslığı) */
+function sesKilicSesi(){ sesCalistirIste(true, 700, d=>{ if(!dosyaCal('kilic-sallama', d)){ noise(.14,.10,2600,500); tone(700,.1,'triangle',.05,320); } }); }
 
 /* ---------- arka plan müziği (hafif, kodla üretilen döngü) ----------
    Sakin halde yavaş (96 bpm); canavarlar saldırmaya başlayınca tempo yumuşakça hızlanır (138 bpm).
@@ -519,6 +521,7 @@ let prensesF={x:0,y:0,yon:1};
 let bolgeBanner=0, toastMetin='', toastOmur=0, toastRenk='#fde047', sonAltinSes=-99;
 let seriSesKare=-999;   // "canavarları öldürdüm!" sesinin son çalma karesi
 let sonYandiSes=-999;   // "canım yandı!" sesinin son çalma karesi
+let kilicSayac=0;       // bölgede kaç kez kılıç sallandı (her 5'te bir ses çalar)
 const tuslar={sol:false,sag:false,zipla:false,saldir:false};
 let finalKayitli=false;
 
@@ -568,7 +571,7 @@ function bolgeKur(idx){
   kamera=0; invuln=0; ziplaTampon=0; coyote=0; ziplaTut=false; sonZeminX=44; kosuFaz=0;
   vurusKare=-1; vurusYon=1; ofke=0;
   bossBasladi=false; bossAktif=false; boss=null; finalKare=0; finalBitti=false;
-  bolgeBanner=170; toastOmur=0; seriSesKare=-999; sonYandiSes=-999;
+  bolgeBanner=170; toastOmur=0; seriSesKare=-999; sonYandiSes=-999; kilicSayac=0;
 }
 
 /* ---------- girişler ---------- */
@@ -582,6 +585,8 @@ function saldirBas(){
   vurusKare=0; vurusYon=oyuncu.yon; vurusId++;
   sesKilic();
   if(oyuncu.yerde) oyuncu.vx=vurusYon*2.4;
+  kilicSayac++;
+  if(kilicSayac%5===0) sesKilicSesi();   // her 5 kılıç sallamada bir özel ses
 }
 addEventListener('keydown',e=>{
   const k=e.code;
@@ -2126,7 +2131,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.5';
+  var SURUM='2026-12-22.6';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
