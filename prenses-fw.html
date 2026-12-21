@@ -347,7 +347,7 @@ function sesCanimYandi(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('canim-ya
 function sesPrensesZamani(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('prensesi-kurtarma-zamani', d)){ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); } }); }
 /* Sandık açılınca çalan ses ("paralar!" kaydı; yoksa sandık melodisi) */
 function sesParalar(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('paralar', d)){ [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); } }); }
-/* Her 5 kılıç sallamada bir çalan ses ("kilic-sallama" kaydı; yoksa kısa kılıç ıslığı) */
+/* Kılıç düşmana her 5 değdiğinde çalan ses ("kilic-sallama" kaydı; yoksa kısa kılıç ıslığı) */
 function sesKilicSesi(){ sesCalistirIste(true, 700, d=>{ if(!dosyaCal('kilic-sallama', d)){ noise(.14,.10,2600,500); tone(700,.1,'triangle',.05,320); } }); }
 
 /* ---------- arka plan müziği (hafif, kodla üretilen döngü) ----------
@@ -521,7 +521,7 @@ let prensesF={x:0,y:0,yon:1};
 let bolgeBanner=0, toastMetin='', toastOmur=0, toastRenk='#fde047', sonAltinSes=-99;
 let seriSesKare=-999;   // "canavarları öldürdüm!" sesinin son çalma karesi
 let sonYandiSes=-999;   // "canım yandı!" sesinin son çalma karesi
-let kilicSayac=0;       // bölgede kaç kez kılıç sallandı (her 5'te bir ses çalar)
+let kilicSayac=0;       // kılıcın düşmana kaç kez değdiği (her 5 isabette bir ses çalar)
 const tuslar={sol:false,sag:false,zipla:false,saldir:false};
 let finalKayitli=false;
 
@@ -585,8 +585,6 @@ function saldirBas(){
   vurusKare=0; vurusYon=oyuncu.yon; vurusId++;
   sesKilic();
   if(oyuncu.yerde) oyuncu.vx=vurusYon*2.4;
-  kilicSayac++;
-  if(kilicSayac%5===0) sesKilicSesi();   // her 5 kılıç sallamada bir özel ses
 }
 addEventListener('keydown',e=>{
   const k=e.code;
@@ -738,6 +736,9 @@ function canavaraVur(d, yon){
   if(!d.canli) return;
   const hasar=oyuncuHasar(), c=CANAVARLAR[d.tur];
   d.hp-=hasar; d.vuruldu=10;
+  // kılıç düşmana her değdiğinde say: her 5 isabette bir özel ses çalsın
+  kilicSayac++;
+  if(kilicSayac%5===0) sesKilicSesi();
   const ortaY=c.ucan ? d.y : d.y-c.boy*0.55;
   yaziEkle(d.x+(Math.random()-.5)*10, ortaY-10, '-'+hasar, d.tur==='abigor'?'#fca5a5':'#fde047', d.tur==='abigor'?15:13);
   sesVurus();
@@ -2131,7 +2132,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.6';
+  var SURUM='2026-12-22.7';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
