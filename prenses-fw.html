@@ -650,9 +650,8 @@ function hasarAl(n, kaynakX){
   yaziEkle(oyuncu.x, oyuncu.y-30, '-'+n+' ❤', '#f87171', 15);
   for(let i=0;i<10;i++) parcaEkle(oyuncu.x, oyuncu.y, (Math.random()-.5)*4, -Math.random()*3, 2+Math.random()*2, 20, i%2?'#f87171':'#fca5a5', 0.12);
   if(can<=0){ oyunBitti(); return true; }
-  // can azaldığında (kalan can, en fazla canın %40'ı ya da daha azsa) "canım yandı!" sesi çalsın
-  const esik=Math.max(1, Math.floor(maxCan*0.4));
-  if(can<=esik && frames-sonYandiSes>300){
+  // 2 kalp can kaldığında "canım yandı!" sesi çalsın (üst üste binmemesi için 5 sn bekleme)
+  if(can<=2 && frames-sonYandiSes>300){
     sonYandiSes=frames;
     sesCanimYandi();
     toast('💔 Canım yandı!', '#f87171');
@@ -2205,7 +2204,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.9';
+  var SURUM='2026-12-22.10';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
