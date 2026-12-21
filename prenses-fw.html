@@ -127,7 +127,7 @@ const olumImg=document.getElementById('olumImg');
 const introP=document.getElementById('introP');
 const kapak=document.getElementById('kapak');
 
-const DOSYA_SURUM='5';
+const DOSYA_SURUM='6';
 function resimDene(img, yol, hazir){
   img.onload=()=>{ hazir(); };
   img.onerror=()=>{ if(img.dataset.yeniden) return; img.dataset.yeniden='1'; img.src=yol+'?y='+Date.now(); };
@@ -1996,7 +1996,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.1';
+  var SURUM='2026-12-22.2';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
