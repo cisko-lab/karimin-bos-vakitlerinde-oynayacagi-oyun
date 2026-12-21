@@ -2132,7 +2132,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.7';
+  var SURUM='2026-12-22.8';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
@@ -2153,6 +2153,7 @@ requestAnimationFrame(loop);
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') surumBak(); });
   window.addEventListener('focus',surumBak);
   window.addEventListener('online',surumBak);
+  window.addEventListener('pageshow',function(e){ if(e.persisted) surumBak(); });   // geri/ileri önbelleğinden dönünce de bak
   setInterval(surumBak, 60000);
 })();
 </script>

@@ -94,7 +94,7 @@
     <div id="overlay">
       <h2>🐦 İsmetcan Kuş Uçurtma</h2>
       <p>Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın! Boruların arasından geçin.
-         Her 5 boruda seviye atlayıp oyun hızlanır. Boruya ya da yere değmeyin!</p>
+         Her 5 boruda seviye atlayıp oyun hızlanır. Arada sağdan saldırgan kuşlar dalışa geçer — ilk çarpmada şansın seni kurtarır ("kuş bi git!"), boruya ya da yere değmeyin!</p>
       <img id="olumImg" src="oldu.png" alt=""
            style="display:none;max-width:240px;max-height:190px;border-radius:14px;border:3px solid rgba(255,255,255,.55);box-shadow:0 12px 32px rgba(0,0,0,.45)">
       <div id="result" style="display:none"></div>
@@ -190,7 +190,8 @@ const BULUT_SPRITE=(()=>{
 
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
 let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0, dagX=0, parcalar=[];
-let sans=1, dokunulmaz=0;   // şans: ilk çarpmada ölmeme hakkı; dokunulmaz: kalkan kareleri (bu sürede çarpışma işlemez)
+let sans=1, dokunulmaz=0, sansYazi=0;
+let dusmanKuslar=[], sonrakiKusKare=0;   // sağdan dalışa geçen saldırgan kuşlar (prenses oyunundaki yarasalar gibi)   // şans: ilk çarpmada ölmeme hakkı; dokunulmaz: kalkan kareleri (bu sürede çarpışma işlemez)
 let muted=localStorage.getItem('kusSes')==='0', audioCtx=null;
 muteBtn.textContent=muted?'🔇':'🔊';
 muteBtn.addEventListener('click',()=>{
@@ -458,7 +459,7 @@ function reset(){
   if(bekleyenBoyut) boyutUygula();
   bird={x:100,y:H/2-60,vy:0,r:14,wing:0,squash:0,rot:0};
   parcalar=[];
-  pipes=[]; score=0; frames=0; sans=1; dokunulmaz=0;
+  pipes=[]; score=0; frames=0; sans=1; dokunulmaz=0; sansYazi=0; dusmanKuslar=[]; sonrakiKusKare=0;
   updateHud();
 }
 function updateHud(){
@@ -481,17 +482,36 @@ function startGame(){
 
 /* İlk çarpmada kuş ölmesin: 1 adet "şans" hakkı. Kalkan açılır, "kuş bi git!" sesi çalar.
    İkinci çarpmada şans kalmadığı için oyun normal şekilde biter. */
-function sesKusGit(){ if(muted) return; if(!dosyaCal('kus-bi-git')){ tone(620,.12,'triangle',.12,260); tone(420,.16,'triangle',.10,180,null,.1); } }
+let kusGitYenidenDenendi=false;
+function sentezKusGit(){ tone(620,.12,'triangle',.12,260); tone(420,.16,'triangle',.10,180,null,.1); }
+function sesKusGit(){
+  if(muted) return;
+  try{ ensureAudio(); }catch(e){}
+  if(dosyaCal('kus-bi-git')) return;        // hazır kayıt hemen çalsın
+  sentezKusGit();                           // kayıt henüz hazır değilse anında kısa yedek ses (sessiz kalmasın)
+  if(!kusGitYenidenDenendi){                // dosya yüklenemediyse bir kez daha indirmeyi dene (sonraki sefere hazır olsun)
+    kusGitYenidenDenendi=true;
+    sesIndir('kus-bi-git').then(buf=>{
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      return new Promise((res,rej)=>{ const p=audioCtx.decodeAudioData(buf,res,rej); if(p&&p.then) p.then(res).catch(rej); });
+    }).then(dec=>{ sesTampon['kus-bi-git']=dec; }).catch(()=>{});
+  }
+}
 function sansDene(p){
   if(sans<=0) return false;
   sans--; updateHud();
   dokunulmaz=80;
+  sansYazi=75;
   sesKusGit();
-  if(p){
+  if(p && p.gapY!=null){
     // boruya çarptıysa kuşu boşluğun ortasına al, kısa bir yukarı itiş ver
     const orta=p.gapY+p.gap/2;
     bird.y=Math.max(p.gapY+bird.r+4, Math.min(p.gapY+p.gap-bird.r-4, orta));
     bird.vy=-1.8;
+  } else if(p && p.durum){
+    // saldırgan kuş çarptıysa: "Kuş bi git!" sesiyle kuş korkup kaçar, biz hafif sıçrarız
+    p.durum='kac'; p.zaman=0;
+    bird.vy=Math.min(bird.vy,-2.2);
   } else {
     // zemin/tavan: içeri al ve yukarı sektir
     bird.y=Math.max(bird.r+6, Math.min(H-GROUND-bird.r-6, bird.y));
@@ -499,6 +519,64 @@ function sansDene(p){
   }
   for(let i=0;i<16;i++) parcalar.push({x:bird.x,y:bird.y,vx:Math.cos(i/16*6.283)*3.2,vy:Math.sin(i/16*6.283)*3.2,r:2+Math.random()*2,life:20+Math.random()*10,max:30});
   return true;
+}
+
+/* Saldırgan kuşlar: sağdan dalga çizerek gelir, yaklaşınca (prenses oyunundaki yarasalar gibi) oyuncunun
+   olduğu yere dalışa geçer; ıskalayınca ya da korkutulunca yukarı doğru kaçıp gider. */
+function dusmanKusGuncelle(){
+  const spd=hizOf(score), dalHiz=2.4+spd*0.3;
+  for(const dk of dusmanKuslar){
+    dk.zaman++;
+    if(dk.durum==='gel'){
+      dk.x-=spd*0.9;
+      dk.y=dk.by+Math.sin(frames/16+dk.seed)*18;
+      if(dk.x < bird.x+250 && dk.x > bird.x+54){
+        const dx=bird.x-dk.x, dy=bird.y-dk.y, dist=Math.hypot(dx,dy)||1;
+        dk.vx=dx/dist*dalHiz; dk.vy=dy/dist*dalHiz; dk.durum='dal'; dk.zaman=0;
+      } else if(dk.x<=bird.x+54){ dk.durum='kac'; dk.zaman=0; }
+    } else if(dk.durum==='dal'){
+      if(dk.zaman<32){ const fark=(bird.y-dk.y)*0.012; dk.vy+=Math.max(-0.09,Math.min(0.09,fark)); }   // hafif takip
+      dk.x+=dk.vx; dk.y+=dk.vy;
+      if(dk.x<bird.x-46 || dk.zaman>60 || dk.x<36){ dk.durum='kac'; dk.zaman=0; }
+    } else if(dk.durum==='kac'){
+      dk.x+=2.7; dk.y-=1.7;
+    }
+  }
+  dusmanKuslar=dusmanKuslar.filter(dk=>dk.x<W+80 && dk.y>-50);
+}
+function dusmanKusCiz(dk){
+  ctx.save(); ctx.translate(dk.x, dk.y);
+  if(dk.durum==='kac') ctx.rotate(0.35);
+  else if(dk.durum==='dal') ctx.rotate(Math.atan2(dk.vy||0, dk.vx||-1)*0.22);
+  const kanat=Math.sin(frames/2.4+dk.seed)*1;
+  // kanatlar
+  ctx.fillStyle='#7f1d1d';
+  ctx.beginPath(); ctx.moveTo(-2,-4); ctx.quadraticCurveTo(4,-18-kanat*8, 16,-12-kanat*5); ctx.quadraticCurveTo(8,-6, 4,-2); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-2,4); ctx.quadraticCurveTo(4,18+kanat*8, 16,12+kanat*5); ctx.quadraticCurveTo(8,6, 4,2); ctx.closePath(); ctx.fill();
+  // gövde
+  ctx.fillStyle='#1f2937'; ctx.beginPath(); ctx.ellipse(0,0,13,11,0,0,7); ctx.fill();
+  ctx.fillStyle='#4b5563'; ctx.beginPath(); ctx.ellipse(-2,-3,8,5,-0.2,0,7); ctx.fill();
+  // kuyruk
+  ctx.fillStyle='#111827'; ctx.beginPath(); ctx.moveTo(10,-3); ctx.lineTo(22,-8); ctx.lineTo(15,0); ctx.lineTo(22,8); ctx.lineTo(10,3); ctx.closePath(); ctx.fill();
+  // kafa tüyleri
+  ctx.fillStyle='#111827'; ctx.beginPath(); ctx.moveTo(-5,-9); ctx.lineTo(-9,-19); ctx.lineTo(-1,-11); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2,-10); ctx.lineTo(4,-19); ctx.lineTo(8,-9); ctx.closePath(); ctx.fill();
+  // gaga (sivri, turuncu; sola bakar)
+  ctx.fillStyle='#f59e0b'; ctx.beginPath(); ctx.moveTo(-11,-2); ctx.lineTo(-22,1); ctx.lineTo(-11,4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#b45309'; ctx.beginPath(); ctx.moveTo(-11,1); ctx.lineTo(-22,1); ctx.lineTo(-11,4); ctx.closePath(); ctx.fill();
+  // kızıl göz + öfkeli kaş
+  ctx.save(); ctx.shadowColor='#ef4444'; ctx.shadowBlur=6; ctx.fillStyle='#f87171'; ctx.beginPath(); ctx.ellipse(-6,-3,3,2.3,0.2,0,7); ctx.fill(); ctx.restore();
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(-7,-3,1.1,0,7); ctx.fill();
+  ctx.strokeStyle='#0b0f19'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-10,-7); ctx.lineTo(-3,-5); ctx.stroke();
+  // pençeler
+  ctx.strokeStyle='#f59e0b'; ctx.lineWidth=2; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-3,10); ctx.lineTo(-5,15+kanat*1.5); ctx.lineTo(-8,16); ctx.moveTo(-5,15+kanat*1.5); ctx.lineTo(-2,17); ctx.stroke();
+  // yaklaşırken "!" uyarısı
+  if(dk.durum==='gel' && Math.floor(frames/12)%2===0){
+    ctx.fillStyle='#f87171'; ctx.font='800 17px "Segoe UI",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('!', 0, -24);
+  }
+  ctx.restore();
 }
 
 function die(){
@@ -559,6 +637,7 @@ function spawnPipe(){
 
 function update(){
   frames++;
+  if(sansYazi>0) sansYazi--;
   groundX=(groundX-hizOf(score))%(W/40*1);
   // yumusak egilme (hedef aciya yayla yaklas) + esneme sonumlenmesi
   let hedefAci;
@@ -587,6 +666,14 @@ function update(){
         if(score%5===0) sesSeviye(); else sesPuan();
       }
     }
+    // saldırgan kuş: skor 2'den sonra arada bir sağdan gelir, yaklaşınca oyuncuya dalışa geçer
+    if(score>=2 && frames>=sonrakiKusKare && dusmanKuslar.length===0){
+      const ust=76, alt=Math.max(ust+60, H-GROUND-124);
+      const by=ust+Math.random()*(alt-ust);
+      dusmanKuslar.push({x:W+36, y:by, by:by, vx:0, vy:0, durum:'gel', zaman:0, seed:Math.random()*10});
+      sonrakiKusKare=frames+Math.round(60*(11+Math.random()*5));
+    }
+    dusmanKusGuncelle();
     // çarpışma
     if(dokunulmaz>0) dokunulmaz--;
     if(bird.y+bird.r>=H-GROUND||bird.y-bird.r<=0){ if(sansDene(null)) return; die(); return; }
@@ -595,6 +682,10 @@ function update(){
         if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+PIPE_W){
           if(bird.y-bird.r<p.gapY||bird.y+bird.r>p.gapY+p.gap){ if(sansDene(p)) return; die(); return; }
         }
+      }
+      for(const dk of dusmanKuslar){
+        if(dk.durum==='kac') continue;
+        if(Math.abs(dk.x-bird.x)<bird.r+12 && Math.abs(dk.y-bird.y)<bird.r+10){ if(sansDene(dk)) return; die(); return; }
       }
     }
   }else if(state==='ready'){
@@ -654,6 +745,9 @@ function draw(){
     roundRect(p.x-4,p.gapY+p.gap,PIPE_W+8,22,r); ctx.fill();
   }
 
+  // saldırgan kuşlar
+  for(const dk of dusmanKuslar) dusmanKusCiz(dk);
+
   // zemin
   ctx.fillStyle='#4c1d95'; ctx.fillRect(0,H-GROUND,W,GROUND);
   ctx.fillStyle='rgba(255,255,255,.12)';
@@ -695,6 +789,17 @@ function draw(){
     ctx.fillText('🐦',0,0);
   }
   ctx.restore();
+
+  // şans kullanılınca kuşun üstünde kısa yazı ("Kuş bi git!" sesiyle birlikte)
+  if(sansYazi>0 && state==='play'){
+    const sy=Math.min(1, sansYazi/18), yuk=bird.y-30-(75-sansYazi)*0.16;
+    ctx.save(); ctx.globalAlpha=sy;
+    ctx.font='800 15px "Segoe UI",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.lineWidth=4; ctx.strokeStyle='rgba(60,0,90,.65)'; ctx.fillStyle='#fde047';
+    ctx.strokeText('🛡️ Kuş bi git!', bird.x, yuk);
+    ctx.fillText('🛡️ Kuş bi git!', bird.x, yuk);
+    ctx.restore();
+  }
 
   // uçuş sırasında skor
   if(state==='play'||state==='dead'){
@@ -803,7 +908,7 @@ loop();
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-22.7';
+  var SURUM='2026-12-22.8';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
@@ -824,6 +929,7 @@ loop();
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') surumBak(); });
   window.addEventListener('focus',surumBak);
   window.addEventListener('online',surumBak);
+  window.addEventListener('pageshow',function(e){ if(e.persisted) surumBak(); });   // geri/ileri önbelleğinden dönünce de bak
   setInterval(surumBak, 60000);
 })();
 </script>
