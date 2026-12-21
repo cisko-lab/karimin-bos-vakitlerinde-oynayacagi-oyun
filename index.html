@@ -68,7 +68,7 @@
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-22.3';
+  var SURUM='2026-12-22.4';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

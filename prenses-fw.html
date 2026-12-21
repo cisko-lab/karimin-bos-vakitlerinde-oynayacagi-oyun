@@ -267,7 +267,7 @@ function sesCalistir(oncelik, sureMs, calFn){
   try{ ensureAudio(); }catch(e){}
   if(!audioCtx) return false;
   const dugum={kaynaklar:[], kazanc:audioCtx.createGain(), bitis:performance.now()+sureMs, oncelikli:!!oncelik};
-  try{ dugum.kazanc.gain.value=1; dugum.kazanc.connect(audioCtx.destination); }catch(e){}
+  try{ dugum.kazanc.gain.value=1.35; dugum.kazanc.connect(audioCtx.destination); }catch(e){}   // genel ses seviyesi (biraz daha yüksek)
   dugum.durdur=function(){
     try{ dugum.kazanc.gain.cancelScheduledValues(0); dugum.kazanc.gain.setValueAtTime(0, audioCtx.currentTime); }catch(e){}
     for(const s of dugum.kaynaklar){ try{ s.stop(0); }catch(e){} try{ s.pause(); }catch(e){} try{ s.disconnect(); }catch(e){} }
@@ -376,7 +376,7 @@ function muzikBaslat(){
   try{ ensureAudio(); }catch(e){}
   if(!audioCtx) return;
   if(!muzikKazanc){
-    muzikKazanc=audioCtx.createGain(); muzikKazanc.gain.value=0.2; muzikKazanc.connect(audioCtx.destination);
+    muzikKazanc=audioCtx.createGain(); muzikKazanc.gain.value=0.24; muzikKazanc.connect(audioCtx.destination);
   }
   muzikCalıyor=true; muzikSonraki=audioCtx.currentTime+0.1;
   if(muzikZamanlayici) clearInterval(muzikZamanlayici);
@@ -410,7 +410,7 @@ function muzikGuncelle(){
   muzikBpm += (muzikHedefBpm-muzikBpm)*0.025;
   // konuşma/duyuru sesi çalarken müzik kısılsın
   if(muzikKazanc){
-    const hedef=(aktifSes && aktifSes.oncelikli) ? 0.06 : 0.2;
+    const hedef=(aktifSes && aktifSes.oncelikli) ? 0.075 : 0.24;
     try{ muzikKazanc.gain.value += (hedef-muzikKazanc.gain.value)*0.08; }catch(e){}
   }
 }
@@ -2095,7 +2095,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.3';
+  var SURUM='2026-12-22.4';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

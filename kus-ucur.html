@@ -71,6 +71,7 @@
   <div id="hud">
     <div class="pill"><small>SKOR</small><span id="score">0</span></div>
     <div class="pill"><small>SEVİYE</small><span id="level">1</span></div>
+    <div class="pill"><small>ŞANS</small><span id="sans">1</span></div>
     <div class="pill"><small>REKOR</small><span id="best">0</span></div>
     <button class="btn" id="muteBtn">🔊</button>
     <a class="btn back" href="index.html">🏠 Menü</a>
@@ -99,6 +100,7 @@ const GROUND=80;
 const scoreEl=document.getElementById('score');
 const levelEl=document.getElementById('level');
 const bestEl=document.getElementById('best');
+const sansEl=document.getElementById('sans');
 const overlay=document.getElementById('overlay');
 const resultEl=document.getElementById('result');
 const startBtn=document.getElementById('startBtn');
@@ -108,7 +110,7 @@ let best=+(localStorage.getItem('kusRekor')||0);
 bestEl.textContent=best;
 
 // Dosya sürümü: resim/ses değişince artırılır → telefonlardaki eski önbellek atlanır
-const DOSYA_SURUM='4';
+const DOSYA_SURUM='7';
 // kafa karakteri (kafa.png varsa onu kullan, yoksa kus emojisi)
 // Yüklenemezse (ör. telefonda takılı kalmış eski önbellek/404) önbelleği atlayarak bir kez daha dene
 let kafaImg=new Image(), kafaHazir=false;
@@ -175,6 +177,7 @@ const BULUT_SPRITE=(()=>{
 
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
 let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0, dagX=0, parcalar=[];
+let sans=1, dokunulmaz=0;   // şans: ilk çarpmada ölmeme hakkı; dokunulmaz: kalkan kareleri (bu sürede çarpışma işlemez)
 let muted=localStorage.getItem('kusSes')==='0', audioCtx=null;
 muteBtn.textContent=muted?'🔇':'🔊';
 muteBtn.addEventListener('click',()=>{
@@ -254,7 +257,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 /* Ses dosyalari (seker-patlat/ses/kanat.mp3 gibi) once Web Audio tamponuna cozulur;
    mobilde en guvenilir calma yolu budur (AudioContext her dokunusta uyandirilir).
    Dosya yoksa / cozulemezse sentez seslere duser. */
-const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla'];
+const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla','kus-bi-git'];
 const sesTampon={};   // Web Audio icin cozulmus ses dosyalari
 const sesDosya={};    // yedek: HTMLAudio (or. sayfa dogrudan file:// ile acildiysa)
 // Ses dosyasını indir: önce sürümlü adres (önbelleği atla), olmazsa tazelik ekli adresle bir kez daha dene
@@ -297,7 +300,7 @@ function dosyaCal(k){
   if(buf){
     try{
       ensureAudio();
-      const g=audioCtx.createGain(); g.gain.value=.7;
+      const g=audioCtx.createGain(); g.gain.value=.95;
       const src=audioCtx.createBufferSource();
       src.buffer=buf; src.connect(g); g.connect(audioCtx.destination); src.start(0);
       return true;
@@ -307,7 +310,7 @@ function dosyaCal(k){
   const a=sesDosya[k];
   if(a){
     try{
-      const c=a.cloneNode(); c.volume=.7;
+      const c=a.cloneNode(); c.volume=.95;
       const p=c.play();
       if(p&&p.then){ p.catch(()=>{ if(!muted) sentezYedek(k); }); }
       return true;
@@ -342,8 +345,8 @@ function sesOlum(){
 
 /* Arka plan tezahüratı (koro kaydı): oyun sırasında kısık sesle döngüde çalar,
    ölünce / sessize alınınca durur. Ses dosyası yoksa hiçbir şey olmaz (sentez yok). */
-const TEZAHURAT_SES=0.20;      // normal (kısık) seviye (0..1)
-const TEZAHURAT_ZIRVE=0.78;    // arada yükseldiği tepe seviyesi (rahat duyulsun)
+const TEZAHURAT_SES=0.26;      // normal (kısık) seviye (0..1)
+const TEZAHURAT_ZIRVE=0.92;    // arada yükseldiği tepe seviyesi (rahat duyulsun)
 const TEZAHURAT_BEKLE=6.5;     // her döngünün başında kısık kalınan süre (sn)
 const TEZAHURAT_YUKSEL=1.2;    // tepe seviyeye çıkma süresi (sn)
 const TEZAHURAT_ZIRVEDE=2.6;   // tepe seviyede kalma (sn)
@@ -425,13 +428,14 @@ function reset(){
   if(bekleyenBoyut) boyutUygula();
   bird={x:100,y:H/2-60,vy:0,r:14,wing:0,squash:0,rot:0};
   parcalar=[];
-  pipes=[]; score=0; frames=0;
+  pipes=[]; score=0; frames=0; sans=1; dokunulmaz=0;
   updateHud();
 }
 function updateHud(){
   scoreEl.textContent=score;
   levelEl.textContent=levelOf(score);
   bestEl.textContent=best;
+  sansEl.textContent=sans;
 }
 
 function startGame(){
@@ -443,6 +447,28 @@ function startGame(){
   overlay.classList.add('hidden');
   document.getElementById('olumImg').style.display='none';
   resultEl.style.display='none';
+}
+
+/* İlk çarpmada kuş ölmesin: 1 adet "şans" hakkı. Kalkan açılır, "kuş bi git!" sesi çalar.
+   İkinci çarpmada şans kalmadığı için oyun normal şekilde biter. */
+function sesKusGit(){ if(muted) return; if(!dosyaCal('kus-bi-git')){ tone(620,.12,'triangle',.12,260); tone(420,.16,'triangle',.10,180,null,.1); } }
+function sansDene(p){
+  if(sans<=0) return false;
+  sans--; updateHud();
+  dokunulmaz=80;
+  sesKusGit();
+  if(p){
+    // boruya çarptıysa kuşu boşluğun ortasına al, kısa bir yukarı itiş ver
+    const orta=p.gapY+p.gap/2;
+    bird.y=Math.max(p.gapY+bird.r+4, Math.min(p.gapY+p.gap-bird.r-4, orta));
+    bird.vy=-1.8;
+  } else {
+    // zemin/tavan: içeri al ve yukarı sektir
+    bird.y=Math.max(bird.r+6, Math.min(H-GROUND-bird.r-6, bird.y));
+    bird.vy=FLAP*0.62;
+  }
+  for(let i=0;i<16;i++) parcalar.push({x:bird.x,y:bird.y,vx:Math.cos(i/16*6.283)*3.2,vy:Math.sin(i/16*6.283)*3.2,r:2+Math.random()*2,life:20+Math.random()*10,max:30});
+  return true;
 }
 
 function die(){
@@ -532,10 +558,13 @@ function update(){
       }
     }
     // çarpışma
-    if(bird.y+bird.r>=H-GROUND||bird.y-bird.r<=0){ die(); return; }
-    for(const p of pipes){
-      if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+PIPE_W){
-        if(bird.y-bird.r<p.gapY||bird.y+bird.r>p.gapY+p.gap){ die(); return; }
+    if(dokunulmaz>0) dokunulmaz--;
+    if(bird.y+bird.r>=H-GROUND||bird.y-bird.r<=0){ if(sansDene(null)) return; die(); return; }
+    if(dokunulmaz<=0){
+      for(const p of pipes){
+        if(bird.x+bird.r>p.x&&bird.x-bird.r<p.x+PIPE_W){
+          if(bird.y-bird.r<p.gapY||bird.y+bird.r>p.gapY+p.gap){ if(sansDene(p)) return; die(); return; }
+        }
       }
     }
   }else if(state==='ready'){
@@ -610,7 +639,18 @@ function draw(){
   ctx.globalAlpha=1;
 
   // karakter (kafa.png varsa o, yoksa kus)
+  // şans kalkanı: ilk çarpışmadan sonra kısa süre koruma (altın halka + yanıp sönen kuş)
+  if(dokunulmaz>0){
+    ctx.save();
+    const kp=Math.sin(frames/3.2)*0.5+0.5;
+    ctx.strokeStyle='rgba(253,224,71,'+(0.45+0.45*kp).toFixed(2)+')';
+    ctx.lineWidth=3; ctx.beginPath(); ctx.arc(bird.x,bird.y,bird.r+9+kp*2.5,0,7); ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,'+(0.25+0.35*kp).toFixed(2)+')';
+    ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(bird.x,bird.y,bird.r+13+kp*3,0,7); ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
+  if(dokunulmaz>0 && Math.floor(frames/4)%2===0) ctx.globalAlpha=0.45;
   ctx.translate(bird.x,bird.y);
   ctx.rotate(bird.rot);
   // sekme efekti: cirpinca hafifce uzayip toparlanma + nefes alma
@@ -733,7 +773,7 @@ loop();
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-22.3';
+  var SURUM='2026-12-22.4';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
