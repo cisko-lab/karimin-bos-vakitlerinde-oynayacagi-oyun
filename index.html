@@ -53,10 +53,10 @@
       <p>Flappy Bird tarzı refleks oyunu. Kuşa kanat çırptır, boruların arasından geç, her 5 boruda seviye atla!</p>
       <span class="btn">▶ Oyna</span>
     </a>
-    <a class="card" href="prenses-kurtar.html">
+    <a class="card" href="prenses-fw.html">
       <img class="kapak" src="prenses-kapak.jpg?v=3" alt="Prensesi Kurtarma kapak resmi">
-      <h2>Prensesi Kurtarma</h2>
-      <p>Platform macerası! Prens İsmetcan koşup zıplayarak dikenleri ve yaratıkları aşsın, elmasları toplasın, 5 bölüm sonunda Prenses Beyza'yı kaleden kurtarsın!</p>
+      <h2>Prensesi Kurtarma: Unutulmuş Savaşçı</h2>
+      <p>Aksiyon-RPG! Prens İsmetcan kılıcıyla canavarları devirsin, altın ve seviye toplasın; üç diyarı aşıp Abigor'u yensin ve Prenses Beyza'yı kurtarsın!</p>
       <span class="btn">▶ Oyna</span>
     </a>
   </div>
@@ -68,7 +68,7 @@
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-18.3';
+  var SURUM='2026-12-21.1';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

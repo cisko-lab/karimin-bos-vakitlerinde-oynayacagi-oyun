@@ -49,9 +49,12 @@
     #hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;z-index:30;
          margin:0;gap:6px;justify-content:center;align-items:stretch;pointer-events:none}
     .pill{flex:1 1 0;min-width:0;padding:4px 4px 5px;font-size:14px;border-radius:10px;
-          background:rgba(40,0,65,.38);border-color:rgba(255,255,255,.22);backdrop-filter:blur(4px)}
+          background:rgba(40,0,65,.58);border-color:rgba(255,255,255,.22);backdrop-filter:blur(4px);
+          text-shadow:0 1px 2px rgba(0,0,0,.45)}
     .pill small{font-size:9px;letter-spacing:.4px}
     #hud .btn{pointer-events:auto;flex:0 0 auto;padding:6px 10px;font-size:15px}
+    /* açık renkli arka plan resminin üstünde de okunsun diye koyu yarı saydam zemin */
+    #hud .btn.back{background:rgba(40,0,65,.58);box-shadow:0 4px 0 rgba(0,0,0,.35);text-shadow:0 1px 2px rgba(0,0,0,.45)}
     #wrap{position:absolute;inset:0;display:block;width:100%;height:100%;
           border-radius:0;border:none;box-shadow:none;background:#c084fc}
     canvas{width:100%;height:100%;max-width:none}
@@ -105,7 +108,7 @@ let best=+(localStorage.getItem('kusRekor')||0);
 bestEl.textContent=best;
 
 // Dosya sürümü: resim/ses değişince artırılır → telefonlardaki eski önbellek atlanır
-const DOSYA_SURUM='3';
+const DOSYA_SURUM='4';
 // kafa karakteri (kafa.png varsa onu kullan, yoksa kus emojisi)
 // Yüklenemezse (ör. telefonda takılı kalmış eski önbellek/404) önbelleği atlayarak bir kez daha dene
 let kafaImg=new Image(), kafaHazir=false;
@@ -117,8 +120,61 @@ kafaImg.onerror=()=>{
 };
 kafaImg.src='kafa.png?v='+DOSYA_SURUM;
 
+// arka plan resmi: seker-patlat klasörüne arkaplan.jpg (ya da .jpeg / .png / .webp) koyulursa
+// gökyüzü yerine bu resim gösterilir; hafif bulutlar önünden geçer, dağlar önünde yükselir.
+// Resim yoksa mor-pembe gradyan + bulutlar + dağlar görünür.
+const ARKAPLAN_ADLARI=['arkaplan.jpg','arkaplan.jpeg','arkaplan.png','arkaplan.webp'];
+const ARKAPLAN_ODAK_Y=.22;   // resmin dikeyde hangi kısmı görünsün: 0 = en üst (kafa), 1 = en alt
+let arkaplanImg=new Image(), arkaplanHazir=false, arkaplanSirada=0;
+function arkaplanYukle(){
+  if(arkaplanSirada>=ARKAPLAN_ADLARI.length) return;   // hiçbiri yoksa gradyan + bulutlar çizilir
+  const img=new Image();
+  img.onload=()=>{
+    if(img.naturalWidth>0 && img.naturalHeight>0){ arkaplanImg=img; arkaplanHazir=true; }
+    else { arkaplanSirada++; arkaplanYukle(); }
+  };
+  img.onerror=()=>{ arkaplanSirada++; arkaplanYukle(); };
+  img.src=ARKAPLAN_ADLARI[arkaplanSirada]+'?v='+DOSYA_SURUM;
+}
+arkaplanYukle();
+
+/* ---------- manzara: dağ siluetleri (iki katman, paralaks) ----------
+   W her zaman 420 olduğu için 420'lik desen kusursuz tekrar eder; ilk ve son noktanın yüksekliği aynı.
+   Uzak sıradağ: sivri karlı zirveler (açık lila). Yakın tepeler: yumuşak engebeli koyu mor. */
+const DAG_TILE=420;
+const DAG_UZAK=[[0,54],[30,76],[58,102],[86,72],[112,64],[140,90],[168,106],[200,76],[232,60],[262,84],[292,98],[322,72],[350,62],[378,80],[400,64],[420,54]];
+const DAG_YAKIN=(()=>{                       // sinüs toplamı: 420 px'te tekrar eden yumuşak tepeler
+  const a=[];
+  for(let x=0;x<=DAG_TILE;x+=10){
+    const t=x/DAG_TILE*Math.PI*2;
+    a.push([x, 30+12*Math.sin(2*t+.7)+6*Math.sin(5*t+1.9)+3*Math.sin(7*t+.4)]);
+  }
+  return a;
+})();
+
+/* Bulut tüyü: her karede onlarca gradyan çizmek yerine bir kez küçük bir tuvale çizilir,
+   sonra istenen boyutta, istenen saydamlıkta kopyalanır (hafif, kenarları yumuşak bulut). */
+const BULUT_SPRITE=(()=>{
+  const c=document.createElement('canvas'); c.width=200; c.height=108;
+  const x=c.getContext('2d');
+  const puf=[[100,52,28],[126,58,21],[75,60,20],[108,40,19],[91,64,21],[144,63,15]];
+  for(const p of puf){                        // alta morumsu yumuşak gölge (açık zeminlerde de belli olsun)
+    const r=p[2]*1.3, cy=p[1]+6;
+    const g=x.createRadialGradient(p[0],cy,0,p[0],cy,r);
+    g.addColorStop(0,'rgba(110,90,165,.22)'); g.addColorStop(1,'rgba(110,90,165,0)');
+    x.fillStyle=g; x.beginPath(); x.arc(p[0],cy,r,0,7); x.fill();
+  }
+  for(const p of puf){                        // beyaz puflar: merkezde yoğun, kenara doğru şeffaflaşır
+    const r=p[2]*1.3;
+    const g=x.createRadialGradient(p[0],p[1],0,p[0],p[1],r);
+    g.addColorStop(0,'rgba(255,255,255,.9)'); g.addColorStop(.5,'rgba(255,255,255,.5)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle=g; x.beginPath(); x.arc(p[0],p[1],r,0,7); x.fill();
+  }
+  return c;
+})();
+
 const GRAVITY=.45, FLAP=-8.2, PIPE_W=72, PIPE_SPACING=230;
-let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0, parcalar=[];
+let bird, pipes, score, state='ready', frames=0, groundX=0, cloudX=0, dagX=0, parcalar=[];
 let muted=localStorage.getItem('kusSes')==='0', audioCtx=null;
 muteBtn.textContent=muted?'🔇':'🔊';
 muteBtn.addEventListener('click',()=>{
@@ -487,25 +543,43 @@ function update(){
   }else{
     bird.vy+=GRAVITY; bird.y=Math.min(bird.y+bird.vy,H-GROUND-bird.r);
   }
-  cloudX-=.4; if(cloudX<-W) cloudX=0;
+  // bulutlar her zaman hafifçe süzülür; dağlar oyunda borulardan yavaş kayar (derinlik/paralaks hissi)
+  cloudX-=.55;
+  const dagHiz=state==='play'?hizOf(score)*.24:.6;
+  dagX=(dagX-dagHiz)%DAG_TILE; if(dagX<0) dagX+=DAG_TILE;
 }
 
 function draw(){
   ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0); // net çizim (yüksek yoğunluklu ekranlar)
-  // gökyüzü
-  const sky=ctx.createLinearGradient(0,0,0,H);
-  sky.addColorStop(0,'#c084fc'); sky.addColorStop(.6,'#a855f7'); sky.addColorStop(1,'#f472b6');
-  ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
-
-  // bulutlar
-  ctx.fillStyle='rgba(255,255,255,.25)';
-  for(let i=0;i<5;i++){
-    const cx=((cloudX+i*230)%(W+200))-100;
-    const cy=70+((i*137)%(H-GROUND-260));
-    ctx.beginPath();
-    ctx.arc(cx,cy,26,0,7); ctx.arc(cx+30,cy+6,20,0,7); ctx.arc(cx-26,cy+8,18,0,7);
-    ctx.fill();
+  const ufuk=H-GROUND;   // dağların oturduğu çizgi (zeminin üst kenarı)
+  // gökyüzü: arka plan resmi varsa zeminin üstünü kaplayacak şekilde kırparak çiz
+  if(arkaplanHazir){
+    const gw=W, gh=ufuk;
+    const oran=Math.max(gw/arkaplanImg.naturalWidth, gh/arkaplanImg.naturalHeight); // "cover" gibi: boşluk kalmaz
+    const rw=arkaplanImg.naturalWidth*oran, rh=arkaplanImg.naturalHeight*oran;
+    ctx.drawImage(arkaplanImg,(gw-rw)/2,(gh-rh)*ARKAPLAN_ODAK_Y,rw,rh);
+  }else{
+    // resim yok: mor-pembe gradyan
+    const sky=ctx.createLinearGradient(0,0,0,H);
+    sky.addColorStop(0,'#c084fc'); sky.addColorStop(.6,'#a855f7'); sky.addColorStop(1,'#f472b6');
+    ctx.fillStyle=sky; ctx.fillRect(0,0,W,H);
   }
+
+  // dağlar: arka planın önünde, boruların arkasında — uzakta karlı lila sıradağ, yakında koyu mor tepeler
+  dagCiz(DAG_UZAK,  'rgba(205,186,253,.95)', 'rgba(165,138,250,.92)', 108, true);
+  dagCiz(DAG_YAKIN, '#8b5cf6', '#6d28d9', 56, false);
+
+  // hafif bulutlar: arka planın önünden süzülerek geçer (kimisi daha yavaş → katman hissi)
+  ctx.globalAlpha=arkaplanHazir?.8:.55;
+  for(let i=0;i<5;i++){
+    const hizK=.55+(i%3)*.24;
+    const span=W+280;
+    const cx=((cloudX*hizK+i*173)%span+span)%span-140;
+    const cy=56+((i*131)%Math.max(90,ufuk-235));
+    const s=.62+(i%3)*.22;
+    ctx.drawImage(BULUT_SPRITE, cx-100*s, cy-54*s, 200*s, 108*s);
+  }
+  ctx.globalAlpha=1;
 
   // borular
   for(const p of pipes){
@@ -560,6 +634,46 @@ function draw(){
     ctx.strokeText(score,W/2,90);
     ctx.fillStyle='#fff';
     ctx.fillText(score,W/2,90);
+  }
+}
+
+/* Bir sıradağı (tepe noktaları dizisi: [x, yükseklik]) zeminin üstüne çizer; desen yatayda kusursuz tekrar eder.
+   kar=true ise en yüksek zirvelere beyaz kar şapkası ekler. */
+function dagCiz(tepe, ustRenk, altRenk, maxH, kar){
+  const zeminY=H-GROUND;
+  const grd=ctx.createLinearGradient(0,zeminY-maxH,0,zeminY);
+  grd.addColorStop(0,ustRenk); grd.addColorStop(1,altRenk);
+  ctx.fillStyle=grd; ctx.strokeStyle=grd; ctx.lineJoin='round'; ctx.lineWidth=5; // ince yuvarlak kenar → sivri köşeler yumuşar
+  for(let k=0;k<2;k++){                 // ekranı kaplamak için iki karo yeter (dagX: 0..419)
+    const x0=k*DAG_TILE-dagX;
+    ctx.beginPath();
+    ctx.moveTo(x0,zeminY);
+    for(const v of tepe) ctx.lineTo(x0+v[0], zeminY-v[1]);
+    ctx.lineTo(x0+DAG_TILE,zeminY);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  if(!kar) return;
+  // karlı zirveler: 90 px'ten yüksek tepelerin ucuna, kenarları zikzaklı beyaz şapka
+  for(let i=1;i<tepe.length-1;i++){
+    const L=tepe[i-1], P=tepe[i], R=tepe[i+1];
+    if(P[1]<92) continue;
+    const seviye=P[1]-15;
+    const xl=L[1]<seviye ? L[0]+(P[0]-L[0])*(seviye-L[1])/(P[1]-L[1]) : P[0]-6;
+    const xr=R[1]<seviye ? P[0]+(R[0]-P[0])*(seviye-P[1])/(R[1]-P[1]) : P[0]+6;
+    ctx.fillStyle='rgba(255,255,255,.88)';
+    for(let k=0;k<2;k++){
+      const x0=k*DAG_TILE-dagX;
+      ctx.beginPath();
+      ctx.moveTo(x0+xl, zeminY-seviye);
+      ctx.lineTo(x0+P[0], zeminY-P[1]);
+      ctx.lineTo(x0+xr, zeminY-seviye);
+      ctx.lineTo(x0+xr-(xr-P[0])*.45, zeminY-seviye+6);
+      ctx.lineTo(x0+(xl+xr)/2, zeminY-seviye-1);
+      ctx.lineTo(x0+xl+(P[0]-xl)*.45, zeminY-seviye+5);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
@@ -619,7 +733,7 @@ loop();
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-18.3';
+  var SURUM='2026-12-21.1';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

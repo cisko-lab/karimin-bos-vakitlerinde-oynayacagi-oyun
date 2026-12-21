@@ -10,19 +10,21 @@ Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyu
 |---|---|---|
 | 🍬 Şeker Patlatma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/seker-patlat.html) | Match-3 (Candy Crush tarzı) |
 | 🐦 İsmetcan Kuş Uçurtma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/kus-ucur.html) | Flappy Bird tarzı |
-| 🏰 Prensesi Kurtarma | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/prenses-kurtar.html) | Platform oyunu |
+| 🏰 Prensesi Kurtarma: Unutulmuş Savaşçı | [Oyna](https://cisko-lab.github.io/karimin-bos-vakitlerinde-oynayacagi-oyun/prenses-fw.html) | Aksiyon-RPG (Forgotten Warrior tarzı) |
 
 *(İndirmek isterseniz herhangi bir `html` dosyasını çift tıklayıp tarayıcıda da açabilirsiniz.)*
 
-## 🏰 Prensesi Kurtarma Hakkında
+## 🏰 Prensesi Kurtarma: Unutulmuş Savaşçı Hakkında
 
-- Kötü cadı **Prenses Beyza**'yı kuleye kapatmış! Prens İsmetcan'ı koşturup zıplatarak 5 bölümü aş; kalenin önüne varınca prenses kule tepesinden aşağı iner ve onu kurtarırsın
-- Ok tuşları / A-D ile koş, Boşluk / Yukarı ok ile zıpla; telefonda ekrandaki ◀ ▶ ve ⬆ butonları (oyun alanına dokunmak da zıplatır)
-- Dikenlere, yaratıklara ve çukurlara dikkat — 3 kalbin var; yaratıkların üstüne basarak ezebilirsin
-- 💎 Elmasları topla, kalenin önüne varınca prenses kule tepesinden aşağı iner ve bölüm tamamlanır; ilerlemen tarayıcıda saklanır
-- 👑 Prens İsmetcan'ın başı `prens.png` görselinden kesilmiş `prens-kafa.png`; gövdesi, koşarken sallanan kolları ve zıplama pozları kodla çizilir
-- 🔊 Ses efektleri Web Audio ile çalınır (bölüm sonu ve ölümde `ses/` klasöründeki kayıtlar, diğerlerinde sentez ses) + HUD'dan sessize alma
-- 📱 Telefonda tam ekran, zoom engelleme ve otomatik güncelleme (Service Worker)
+- **Forgotten Warrior tarzı** aksiyon-RPG (`prenses-fw.html`): Kötü büyücü **Abigor**, **Prenses Beyza**'yı kaçırdı! Prens İsmetcan kılıcıyla canavarları devirip üç diyarı aşar: **Yeşil Orman → Lanetli Bataklık → Abigor'un Kalesi**
+- ⚔️ Kılıç: `X` / `J` / `K` (telefonda kırmızı ⚔ butonu) — kılıç yayı, hasar sayıları, düşman ateşini savuşturma; `← →` / `A D` koş, `Boşluk` / `↑` zıpla
+- 👾 9 canavar türü (balçık, goblin, yarasa, kurt, zombi, iskelet, bataklık cadısı, karanlık şövalye, iblis) + boss **Abigor** (balta, yer sarsma dalgaları, öfkelenince hücum)
+- 🎁 Ödüller: altın, yıldız (XP), kalp, Öfke İksiri (6 sn 2 kat hasar), hazine sandıkları, elmaslar — seviye atlayınca kılıç evrimleşir: Tahta → Demir → Altın → Alev Kılıcı
+- 💜 Final: Abigor yenilince prenses kule tepesinden iner, prense koşar; "Prenses kurtarıldı!" ekranı ve toplam altın kaydı
+- 🔊 Sesler: `ses/` klasöründeki kayıtlar ("canavarları öldürdüm" her 3 canavarda, "canım yandı" can azalınca, "paralar" sandıkta, "prensesi kurtarma zamanı" çıkış kapısında, seviye/oyunsonu) + sentez sesler; HUD'dan sessize alma
+- 👑 Prens İsmetcan'ın başı `prens.png` görselinden kesilmiş `prens-kafa.png`; gövdesi, kılıcı, koşu ve saldırı animasyonları kodla çizilir
+- 📱 Telefonda tam ekran, ◀ ▶ ⬆ ⚔ butonları, zoom engelleme ve otomatik güncelleme (Service Worker)
+- 🗂️ Eski platform oyunu `prenses-kurtar.html` olarak duruyor
 
 ## 🐦 İsmetcan Kuş Uçurtma Hakkında
 
@@ -30,6 +32,7 @@ Karımın boş vakitlerinde oynayacağı, Candy Crush tarzı bir **match-3** oyu
 - Her **5 boruda** seviye atlarsınız ve oyun hızlanır, boru aralıkları daralır
 - Skor, seviye ve rekor HUD'da görünür; rekor tarayıcıda saklanır
 - Boruya ya da yere değmek oyunu bitirir — tek tıkla yeniden deneyin
+- 🖼️ Arka plan resmi: `seker-patlat/arkaplan.jpg` (ya da `.jpeg` / `.png` / `.webp`) klasöre koyulursa gökyüzünde o resim görünür; hafif bulutlar önünden süzülüp geçer, ufukta karlı dağlar yükselir. Resim yoksa mor-pembe gradyan + bulutlar + dağlar çizilir
 
 ## Oynanış
 
