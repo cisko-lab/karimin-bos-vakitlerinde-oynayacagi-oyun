@@ -266,7 +266,7 @@ function sesZamanla(dugum){
 function sesCalistir(oncelik, sureMs, calFn){
   try{ ensureAudio(); }catch(e){}
   if(!audioCtx) return false;
-  const dugum={kaynaklar:[], kazanc:audioCtx.createGain(), bitis:performance.now()+sureMs};
+  const dugum={kaynaklar:[], kazanc:audioCtx.createGain(), bitis:performance.now()+sureMs, oncelikli:!!oncelik};
   try{ dugum.kazanc.gain.value=1; dugum.kazanc.connect(audioCtx.destination); }catch(e){}
   dugum.durdur=function(){
     try{ dugum.kazanc.gain.cancelScheduledValues(0); dugum.kazanc.gain.setValueAtTime(0, audioCtx.currentTime); }catch(e){}
@@ -316,6 +316,104 @@ function sesCanimYandi(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('canim-ya
 function sesPrensesZamani(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('prensesi-kurtarma-zamani', d)){ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); } }); }
 /* Sandık açılınca çalan ses ("paralar!" kaydı; yoksa sandık melodisi) */
 function sesParalar(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('paralar', d)){ [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); } }); }
+
+/* ---------- arka plan müziği (hafif, kodla üretilen döngü) ----------
+   Sakin halde yavaş (96 bpm); canavarlar saldırmaya başlayınca tempo yumuşakça hızlanır (138 bpm).
+   Ses efektlerinden bağımsız kendi kanalındadır; konuşma/duyuru sesi çalarken kısılır (ducking),
+   sessize alınınca susar, oyun durunca durur. */
+let muzikCalıyor=false, muzikZamanlayici=null, muzikSonraki=0, muzikAdim=0, muzikBpm=96, muzikHedefBpm=96;
+let muzikKazanc=null, muzikGurultu=null, savasSonKare=-999;
+const MUZIK_MELODI=[76,0,74,72,74,76,72,0, 72,0,69,72,74,0,72,0, 76,0,79,76,74,72,0,74, 74,71,67,0,69,71,74,0];
+const MUZIK_BAS   =[45,0,45,0,52,0,45,0, 41,0,41,0,48,0,41,0, 48,0,48,0,55,0,48,0, 43,0,43,0,50,0,43,0];
+function notaFrek(m){ return 440*Math.pow(2,(m-69)/12); }
+function muzikNotala(t, tip, frek, sure, ses, kayma){
+  try{
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=tip; o.frequency.setValueAtTime(frek, t);
+    if(kayma) o.frequency.exponentialRampToValueAtTime(kayma, t+sure*0.8);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(ses, t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+sure);
+    o.connect(g); g.connect(muzikKazanc);
+    o.start(t); o.stop(t+sure+0.03);
+  }catch(e){}
+}
+function muzikTik(t, ses){
+  try{
+    if(!muzikGurultu){
+      const uz=Math.floor(audioCtx.sampleRate*0.05), b=audioCtx.createBuffer(1,uz,audioCtx.sampleRate), ch=b.getChannelData(0);
+      for(let i=0;i<uz;i++) ch[i]=(Math.random()*2-1)*(1-i/uz);
+      muzikGurultu=b;
+    }
+    const s=audioCtx.createBufferSource(); s.buffer=muzikGurultu;
+    const hp=audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=6500;
+    const g=audioCtx.createGain(); g.gain.setValueAtTime(ses, t); g.gain.exponentialRampToValueAtTime(0.0001, t+0.04);
+    s.connect(hp); hp.connect(g); g.connect(muzikKazanc);
+    s.start(t); s.stop(t+0.05);
+  }catch(e){}
+}
+function muzikNotaCal(adim, t){
+  const adimSure=60/muzikBpm/2;   // 8'lik nota süresi
+  const m=MUZIK_MELODI[adim];
+  if(m) muzikNotala(t, 'triangle', notaFrek(m), adimSure*1.45, 0.085);
+  const b=MUZIK_BAS[adim];
+  if(b) muzikNotala(t, 'triangle', notaFrek(b), adimSure*1.8, 0.11);
+  if(adim%4===0) muzikNotala(t, 'sine', 135, 0.11, 0.10, 45);          // yumuşak bas vuruş
+  muzikTik(t, adim%2===0 ? 0.022 : 0.012);                             // hafif tık
+}
+function muzikZamanla(){
+  if(!muzikCalıyor || !audioCtx || !muzikKazanc) return;
+  const simdi=audioCtx.currentTime;
+  if(muzikSonraki < simdi-0.05) muzikSonraki=simdi+0.05;   // sekme arkada kalınca notalar yığılmasın
+  while(muzikSonraki < simdi+0.22){
+    muzikNotaCal(muzikAdim, muzikSonraki);
+    muzikSonraki += 60/muzikBpm/2;
+    muzikAdim=(muzikAdim+1)%MUZIK_MELODI.length;
+  }
+}
+function muzikBaslat(){
+  if(muzikCalıyor) return;
+  try{ ensureAudio(); }catch(e){}
+  if(!audioCtx) return;
+  if(!muzikKazanc){
+    muzikKazanc=audioCtx.createGain(); muzikKazanc.gain.value=0.2; muzikKazanc.connect(audioCtx.destination);
+  }
+  muzikCalıyor=true; muzikSonraki=audioCtx.currentTime+0.1;
+  if(muzikZamanlayici) clearInterval(muzikZamanlayici);
+  muzikZamanlayici=setInterval(muzikZamanla, 70);
+  muzikZamanla();
+}
+function muzikDurdur(){
+  muzikCalıyor=false;
+  if(muzikZamanlayici){ clearInterval(muzikZamanlayici); muzikZamanlayici=null; }
+}
+function savasVarMi(){
+  if(boss && boss.canli && boss.giris<=0) return true;
+  for(const d of dusmanlar){
+    if(!d.canli) continue;
+    const dx=Math.abs(d.x-oyuncu.x);
+    if(dx>270) continue;
+    const c=CANAVARLAR[d.tur];
+    if(d.tur==='abigor') return true;
+    if(c.ucan){ if(d.durum==='dal' || d.durum==='takip') return true; }
+    else if(d.durum==='hazir'||d.durum==='vur'||d.durum==='atil'||d.durum==='zipla'||d.durum==='buyu') return true;
+    if(dx<125 && (d.tur==='zombi'||d.tur==='slime'||d.tur==='goblin'||d.tur==='iskelet'||d.tur==='kurt')) return true;
+  }
+  return false;
+}
+function muzikGuncelle(){
+  if(state!=='play' || muted){ if(muzikCalıyor) muzikDurdur(); return; }
+  if(!muzikCalıyor) muzikBaslat();
+  if(savasVarMi()) savasSonKare=frames;
+  const savas=(frames-savasSonKare)<110;   // son ~1.8 saniyede saldırı olduysa heyecanlı tempo
+  muzikHedefBpm=savas?138:96;
+  muzikBpm += (muzikHedefBpm-muzikBpm)*0.025;
+  // konuşma/duyuru sesi çalarken müzik kısılsın
+  if(muzikKazanc){
+    const hedef=(aktifSes && aktifSes.oncelikli) ? 0.06 : 0.2;
+    try{ muzikKazanc.gain.value += (hedef-muzikKazanc.gain.value)*0.08; }catch(e){}
+  }
+}
 
 /* ---------- sabitler ---------- */
 const YERCEKIMI=0.62, ZIPLAMA=-11.6, KOSU=3.5, MAKS_DUSUS=16, OYUNCU_W=26, OYUNCU_H=34, ZEMIN_H=64;
@@ -1986,6 +2084,7 @@ function loop(now){
   birikim+=dt;
   let adim=0;
   while(birikim>=1000/60 && adim<4){ update(); birikim-=1000/60; adim++; }
+  muzikGuncelle();
   draw();
   requestAnimationFrame(loop);
 }
@@ -1996,7 +2095,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.2';
+  var SURUM='2026-12-22.3';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
