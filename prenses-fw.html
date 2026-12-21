@@ -236,7 +236,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
   }catch(e){}
 }
 /* kayıtlı ses dosyaları (ses/ klasörü) — varsa çalınır, yoksa sentez kullanılır */
-const SES_ADLARI=['zipla','elmas','ezme','hasar','seviye','oyunsonu','puan','canavarlari-oldurdum','canim-yandi','prensesi-kurtarma-zamani','paralar','kilic-sallama'];
+const SES_ADLARI=['zipla','elmas','ezme','hasar','seviye','oyunsonu','puan','canavarlari-oldurdum','canim-yandi','prensesi-kurtarma-zamani','paralar','kilic-sallama','kus-bi-git'];
 const sesTampon={}, sesDosya={};
 function sesIndir(k){
   const dene=u=>fetch(u,{cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error(r.status||404); return r.arrayBuffer(); });
@@ -349,6 +349,8 @@ function sesPrensesZamani(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('prens
 function sesParalar(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('paralar', d)){ [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); } }); }
 /* Kılıç düşmana her 5 değdiğinde çalan ses ("kilic-sallama" kaydı; yoksa kısa kılıç ıslığı) */
 function sesKilicSesi(){ sesCalistirIste(true, 700, d=>{ if(!dosyaCal('kilic-sallama', d)){ noise(.14,.10,2600,500); tone(700,.1,'triangle',.05,320); } }); }
+/* Saldırgan kuş çarpınca (oyuncu ölmediyse) çalan ses: "kuş bi git!" kaydı; yoksa kısa yedek ses */
+function sesKusBiGit(){ sesCalistirIste(true, 700, d=>{ if(!dosyaCal('kus-bi-git', d)){ tone(620,.12,'triangle',.12,260); tone(420,.16,'triangle',.10,180,null,.1); } }); }
 
 /* ---------- arka plan müziği (hafif, kodla üretilen döngü) ----------
    Sakin halde yavaş (96 bpm); canavarlar saldırmaya başlayınca tempo yumuşakça hızlanır (138 bpm).
@@ -459,6 +461,7 @@ const CANAVARLAR={
   slime:   {ad:'Balçık',           hp:2,  xp:8,  altin:[1,2], hasar:1, en:14, boy:20},
   goblin:  {ad:'Goblin',           hp:3,  xp:14, altin:[2,3], hasar:1, en:12, boy:32},
   yarasa:  {ad:'Yarasa',           hp:2,  xp:10, altin:[1,1], hasar:1, en:15, boy:18, ucan:true},
+  kus:     {ad:'Saldırgan Kuş',    hp:2,  xp:18, altin:[2,2], hasar:1, en:15, boy:20, ucan:true},
   kurt:    {ad:'Kurt',             hp:3,  xp:16, altin:[2,2], hasar:1, en:18, boy:22},
   zombi:   {ad:'Zombi',            hp:5,  xp:15, altin:[1,2], hasar:1, en:12, boy:34},
   iskelet: {ad:'İskelet',          hp:4,  xp:20, altin:[2,3], hasar:1, en:12, boy:36},
@@ -478,7 +481,8 @@ const BOLGELER=[
                E('slime',880,0,{x0:740,x1:960}),E('goblin',1030,0,{x0:880,x1:1180}),E('yarasa',1240,0,{x0:1180,x1:1330,yuk:130}),
                E('slime',1420,0,{x0:1350,x1:1520}),E('goblin',1650,0,{x0:1500,x1:1750}),E('slime',1800,0,{x0:1700,x1:1900}),
                E('yarasa',1930,0,{x0:1850,x1:2020,yuk:125}),E('slime',2140,0,{x0:2060,x1:2250}),E('goblin',2360,0,{x0:2200,x1:2480}),
-               E('slime',2560,0,{x0:2480,x1:2620})],
+               E('slime',2560,0,{x0:2480,x1:2620}),
+               E('kus',1120,0,{x0:1050,x1:1220,yuk:122}),E('kus',2450,0,{x0:2350,x1:2550,yuk:118})],
     sandiklar:[{x:428,up:120},{x:2302,up:75}],
     elmaslar:[{x:560,up:70},{x:1152,up:170},{x:1662,up:172},{x:2700,up:62}],
     cikis:{x:2730}
@@ -491,7 +495,8 @@ const BOLGELER=[
                E('kurt',1560,0,{x0:1470,x1:1630}),E('cadi',1615,0,{x0:1600,x1:1630}),E('yarasa',1700,0,{x0:1650,x1:1720,yuk:140}),
                E('iskelet',1830,0,{x0:1760,x1:1960}),E('zombi',2000,0,{x0:1880,x1:2100}),E('kurt',2160,0,{x0:2080,x1:2240}),
                E('cadi',2210,0,{x0:2200,x1:2240}),E('iskelet',2440,0,{x0:2380,x1:2560}),E('zombi',2650,0,{x0:2560,x1:2760}),
-               E('kurt',2790,0,{x0:2700,x1:2900}),E('iskelet',2960,0,{x0:2880,x1:3040})],
+               E('kurt',2790,0,{x0:2700,x1:2900}),E('iskelet',2960,0,{x0:2880,x1:3040}),
+               E('kus',900,0,{x0:820,x1:1000,yuk:125}),E('kus',1900,0,{x0:1800,x1:2000,yuk:130})],
     sandiklar:[{x:376,up:125},{x:936,up:130},{x:2056,up:130}],
     elmaslar:[{x:120,up:70},{x:944,up:178},{x:1478,up:182},{x:2510,up:120},{x:3020,up:62}],
     cikis:{x:3030}
@@ -502,7 +507,8 @@ const BOLGELER=[
     dusmanlar:[E('sovalye',330,0,{x0:60,x1:500}),E('imp',700,0,{x0:620,x1:800,yuk:120}),E('zombi',770,0,{x0:620,x1:920}),E('iskelet',920,0,{x0:840,x1:1060}),
                E('cadi',1010,0,{x0:1000,x1:1040}),E('imp',1120,0,{x0:1160,x1:1320,yuk:105}),E('sovalye',1300,0,{x0:1200,x1:1420}),
                E('iskelet',1520,0,{x0:1440,x1:1620}),E('sovalye',1840,0,{x0:1740,x1:1960}),E('imp',2000,0,{x0:1880,x1:2060,yuk:110}),
-               E('zombi',2080,0,{x0:1960,x1:2160}),E('sovalye',2240,0,{x0:2300,x1:2360}),E('abigor',2900)],
+               E('zombi',2080,0,{x0:1960,x1:2160}),E('sovalye',2240,0,{x0:2300,x1:2360}),
+               E('kus',640,0,{x0:600,x1:780,yuk:120}),E('kus',1400,0,{x0:1300,x1:1500,yuk:125}),E('abigor',2900)],
     sandiklar:[{x:396,up:125},{x:976,up:130}],
     elmaslar:[{x:150,up:66},{x:982,up:172},{x:1542,up:172},{x:1952,up:120}]
   }
@@ -940,6 +946,45 @@ function canavarGuncelle(d){
       d.x+=(d.bx-d.x)*0.05; d.y+=(d.by-d.y)*0.05;
       if(Math.abs(d.bx-d.x)<4 && Math.abs(d.by-d.y)<4){ d.x=d.bx; d.y=d.by; dDurum(d,'uc'); }
     }
+  }
+  // saldırgan kuş: havada dalga çizerek süzülür, yaklaşınca oyuncuya dalışa geçer (yarasa gibi)
+  else if(d.tur==='kus'){
+    if(d.durum==='uc'){
+      d.x=d.bx+Math.sin(frames/42+d.bx*0.02)*Math.min(70,(d.x1-d.x0)/2);
+      d.y=d.by+Math.sin(frames/14+d.bx)*12;
+      d.yon=dx>=0?1:-1;
+      if(adx<240 && adx>28 && d.vzaman-d.sonVurus>110){
+        dDurum(d,'dal');
+        d.vx=Math.sign(dx)*2.9;
+        d.vy=clamp((oyuncu.y-4-d.y)/Math.max(18, Math.abs(dx)/2.9), -2.6, 2.6); d.sonVurus=d.vzaman;   // oyuncunun olduğu yere doğru dalış
+      }
+    } else if(d.durum==='dal'){
+      if(d.zaman<30) d.vy=clamp(d.vy+clamp((oyuncu.y-4-d.y)*0.008,-0.06,0.06),-2.8,2.8);   // hafif takip
+      d.x+=d.vx; d.y+=d.vy;
+      if(d.zaman>60 || d.x<Math.min(d.x0,d.bx)-140 || d.x>Math.max(d.x1,d.bx)+140) dDurum(d,'don');
+    } else if(d.durum==='don'){
+      d.x+=(d.bx-d.x)*0.06; d.y+=(d.by-d.y)*0.06;
+      if(Math.abs(d.bx-d.x)<4 && Math.abs(d.by-d.y)<4){ d.x=d.bx; d.y=d.by; dDurum(d,'uc'); }
+    } else if(d.durum==='kac'){
+      d.x+=(d.kacYon||1)*3.2; d.y-=1.8;
+      if(Math.abs(d.x-d.bx)>220 || d.y<d.by-220) d.canli=false;
+    }
+    // kuş saldırısı: çarparsa 1 hasar; oyuncu ölmediyse "kuş bi git!" sesi çalar ve kuş korkup kaçar
+    if(state==='play' && d.canli && d.durum!=='kac'){
+      const b=dusmanKutu(d);
+      if(oySag>b.x0+3 && oySol<b.x1-3 && oyAlt>b.y0+3 && oyUst<b.y1-3){
+        const oncekiCan=can;
+        const oldu=hasarAl(1, d.x);
+        if(oldu) return;
+        if(can<oncekiCan){
+          sesKusBiGit();
+          yaziEkle(d.x, d.y-22, 'Kuş bi git! 🐦', '#fde68a', 13);
+          d.kacYon=(oyuncu.x<d.x)?1:-1;
+          dDurum(d,'kac');
+        }
+      }
+    }
+    return;
   }
   if(state==='play' && d.canli) saldiriKutu(d.x-c.en+4, d.x+c.en-4, (c.ucan? d.y-c.boy/2 : d.y-c.boy)+4, (c.ucan? d.y+c.boy/2 : d.y)-4);
 }
@@ -1660,6 +1705,33 @@ function cizAbigor(d){
   ctx.restore();
   ctx.restore();
 }
+function cizKus(d){
+  ctx.save(); if(d.yon<0) ctx.scale(-1,1);
+  const kanat=Math.sin(frames/2.4+d.bx)*1;
+  // kanatlar (arkada)
+  ctx.fillStyle='#7f1d1d';
+  ctx.beginPath(); ctx.moveTo(2,-4); ctx.quadraticCurveTo(-4,-18-kanat*8, -16,-12-kanat*5); ctx.quadraticCurveTo(-8,-6, -4,-2); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(2,4); ctx.quadraticCurveTo(-4,18+kanat*8, -16,12+kanat*5); ctx.quadraticCurveTo(-8,6, -4,2); ctx.closePath(); ctx.fill();
+  // gövde
+  ctx.fillStyle='#1f2937'; ctx.beginPath(); ctx.ellipse(0,0,13,11,0,0,7); ctx.fill();
+  ctx.fillStyle='#4b5563'; ctx.beginPath(); ctx.ellipse(2,-3,8,5,0.2,0,7); ctx.fill();
+  // kuyruk
+  ctx.fillStyle='#111827'; ctx.beginPath(); ctx.moveTo(-10,-3); ctx.lineTo(-22,-8); ctx.lineTo(-15,0); ctx.lineTo(-22,8); ctx.lineTo(-10,3); ctx.closePath(); ctx.fill();
+  // kafa tüyleri
+  ctx.fillStyle='#111827'; ctx.beginPath(); ctx.moveTo(5,-9); ctx.lineTo(9,-19); ctx.lineTo(1,-11); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-2,-10); ctx.lineTo(-4,-19); ctx.lineTo(-8,-9); ctx.closePath(); ctx.fill();
+  // gaga (sivri, turuncu; sağa bakar)
+  ctx.fillStyle='#f59e0b'; ctx.beginPath(); ctx.moveTo(11,-2); ctx.lineTo(22,1); ctx.lineTo(11,4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#b45309'; ctx.beginPath(); ctx.moveTo(11,1); ctx.lineTo(22,1); ctx.lineTo(11,4); ctx.closePath(); ctx.fill();
+  // kızıl göz + öfkeli kaş
+  ctx.save(); ctx.shadowColor='#ef4444'; ctx.shadowBlur=6; ctx.fillStyle='#f87171'; ctx.beginPath(); ctx.ellipse(6,-3,3,2.3,-0.2,0,7); ctx.fill(); ctx.restore();
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(7,-3,1.1,0,7); ctx.fill();
+  ctx.strokeStyle='#0b0f19'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(10,-7); ctx.lineTo(3,-5); ctx.stroke();
+  // pençeler
+  ctx.strokeStyle='#f59e0b'; ctx.lineWidth=2; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(3,10); ctx.lineTo(5,15+kanat*1.5); ctx.lineTo(8,16); ctx.moveTo(5,15+kanat*1.5); ctx.lineTo(2,17); ctx.stroke();
+  ctx.restore();
+}
 function canavarCiz(d){
   const c=CANAVARLAR[d.tur];
   ctx.save(); ctx.translate(d.x, d.y);
@@ -1672,6 +1744,7 @@ function canavarCiz(d){
   else if(d.tur==='cadi') cizCadi(d);
   else if(d.tur==='sovalye') cizSovalye(d);
   else if(d.tur==='imp') cizImp(d);
+  else if(d.tur==='kus') cizKus(d);
   else if(d.tur==='abigor') cizAbigor(d);
   else { ctx.fillStyle='#f87171'; ctx.beginPath(); ctx.arc(0,-14,12,0,7); ctx.fill(); }
   ctx.restore();
@@ -2132,7 +2205,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.8';
+  var SURUM='2026-12-22.9';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

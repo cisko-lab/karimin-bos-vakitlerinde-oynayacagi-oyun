@@ -94,7 +94,7 @@
     <div id="overlay">
       <h2>🐦 İsmetcan Kuş Uçurtma</h2>
       <p>Kuşa tıklayarak (ya da boşluk tuşuyla) kanat çırpın! Boruların arasından geçin.
-         Her 5 boruda seviye atlayıp oyun hızlanır. Arada sağdan saldırgan kuşlar dalışa geçer — ilk çarpmada şansın seni kurtarır ("kuş bi git!"), boruya ya da yere değmeyin!</p>
+         Her 5 boruda seviye atlayıp oyun hızlanır. Arada sağdan saldırgan kuşlar dalışa geçer — ilk çarpmada şansın seni kurtarır, boruya ya da yere değmeyin!</p>
       <img id="olumImg" src="oldu.png" alt=""
            style="display:none;max-width:240px;max-height:190px;border-radius:14px;border:3px solid rgba(255,255,255,.55);box-shadow:0 12px 32px rgba(0,0,0,.45)">
       <div id="result" style="display:none"></div>
@@ -288,7 +288,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
 /* Ses dosyalari (seker-patlat/ses/kanat.mp3 gibi) once Web Audio tamponuna cozulur;
    mobilde en guvenilir calma yolu budur (AudioContext her dokunusta uyandirilir).
    Dosya yoksa / cozulemezse sentez seslere duser. */
-const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla','kus-bi-git'];
+const SES_ADLARI=['kanat','puan','seviye','carpma','oyunsonu','oyunsonu2','tezahurat','basla'];
 const sesTampon={};   // Web Audio icin cozulmus ses dosyalari
 const sesDosya={};    // yedek: HTMLAudio (or. sayfa dogrudan file:// ile acildiysa)
 // Ses dosyasını indir: önce sürümlü adres (önbelleği atla), olmazsa tazelik ekli adresle bir kez daha dene
@@ -480,36 +480,21 @@ function startGame(){
   resultEl.style.display='none';
 }
 
-/* İlk çarpmada kuş ölmesin: 1 adet "şans" hakkı. Kalkan açılır, "kuş bi git!" sesi çalar.
+/* İlk çarpmada kuş ölmesin: 1 adet "şans" hakkı. Kalkan açılır, çarpma sesi çalar.
    İkinci çarpmada şans kalmadığı için oyun normal şekilde biter. */
-let kusGitYenidenDenendi=false;
-function sentezKusGit(){ tone(620,.12,'triangle',.12,260); tone(420,.16,'triangle',.10,180,null,.1); }
-function sesKusGit(){
-  if(muted) return;
-  try{ ensureAudio(); }catch(e){}
-  if(dosyaCal('kus-bi-git')) return;        // hazır kayıt hemen çalsın
-  sentezKusGit();                           // kayıt henüz hazır değilse anında kısa yedek ses (sessiz kalmasın)
-  if(!kusGitYenidenDenendi){                // dosya yüklenemediyse bir kez daha indirmeyi dene (sonraki sefere hazır olsun)
-    kusGitYenidenDenendi=true;
-    sesIndir('kus-bi-git').then(buf=>{
-      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-      return new Promise((res,rej)=>{ const p=audioCtx.decodeAudioData(buf,res,rej); if(p&&p.then) p.then(res).catch(rej); });
-    }).then(dec=>{ sesTampon['kus-bi-git']=dec; }).catch(()=>{});
-  }
-}
 function sansDene(p){
   if(sans<=0) return false;
   sans--; updateHud();
   dokunulmaz=80;
   sansYazi=75;
-  sesKusGit();
+  sesCarpma();
   if(p && p.gapY!=null){
     // boruya çarptıysa kuşu boşluğun ortasına al, kısa bir yukarı itiş ver
     const orta=p.gapY+p.gap/2;
     bird.y=Math.max(p.gapY+bird.r+4, Math.min(p.gapY+p.gap-bird.r-4, orta));
     bird.vy=-1.8;
   } else if(p && p.durum){
-    // saldırgan kuş çarptıysa: "Kuş bi git!" sesiyle kuş korkup kaçar, biz hafif sıçrarız
+    // saldırgan kuş çarptıysa: kalkan kuşu korkutup kaçırır, biz hafif sıçrarız
     p.durum='kac'; p.zaman=0;
     bird.vy=Math.min(bird.vy,-2.2);
   } else {
@@ -790,14 +775,14 @@ function draw(){
   }
   ctx.restore();
 
-  // şans kullanılınca kuşun üstünde kısa yazı ("Kuş bi git!" sesiyle birlikte)
+  // şans kullanılınca kuşun üstünde kısa yazı
   if(sansYazi>0 && state==='play'){
     const sy=Math.min(1, sansYazi/18), yuk=bird.y-30-(75-sansYazi)*0.16;
     ctx.save(); ctx.globalAlpha=sy;
     ctx.font='800 15px "Segoe UI",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
     ctx.lineWidth=4; ctx.strokeStyle='rgba(60,0,90,.65)'; ctx.fillStyle='#fde047';
-    ctx.strokeText('🛡️ Kuş bi git!', bird.x, yuk);
-    ctx.fillText('🛡️ Kuş bi git!', bird.x, yuk);
+    ctx.strokeText('🛡️ Kalkan!', bird.x, yuk);
+    ctx.fillText('🛡️ Kalkan!', bird.x, yuk);
     ctx.restore();
   }
 
@@ -908,7 +893,7 @@ loop();
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-22.8';
+  var SURUM='2026-12-22.9';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
