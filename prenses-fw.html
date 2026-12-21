@@ -127,7 +127,7 @@ const olumImg=document.getElementById('olumImg');
 const introP=document.getElementById('introP');
 const kapak=document.getElementById('kapak');
 
-const DOSYA_SURUM='3';
+const DOSYA_SURUM='5';
 function resimDene(img, yol, hazir){
   img.onload=()=>{ hazir(); };
   img.onerror=()=>{ if(img.dataset.yeniden) return; img.dataset.yeniden='1'; img.src=yol+'?y='+Date.now(); };
@@ -148,7 +148,7 @@ let muted=localStorage.getItem('fwSes')==='0', audioCtx=null, audioUnlocked=fals
 muteBtn.textContent=muted?'🔇':'🔊';
 muteBtn.addEventListener('click',()=>{
   muted=!muted; localStorage.setItem('fwSes',muted?'0':'1'); muteBtn.textContent=muted?'🔇':'🔊';
-  if(!muted) sesAltin();
+  if(muted) sesHepsiniDurdur(); else sesAltin();
 });
 function ensureAudio(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -163,6 +163,13 @@ function ensureAudio(){
 ['pointerdown','touchstart','mousedown','click','keydown'].forEach(ev=>{
   document.addEventListener(ev,()=>{ try{ ensureAudio(); }catch(e){} }, {passive:true});
 });
+/* ---------- tek kanal ses yöneticisi: aynı anda yalnızca 1 ses çalar ----------
+   Uzun / önemli sesler (konuşma kayıtları, seviye, oyun sonu...) sıraya girer (en fazla 2 bekler);
+   kısa efektler (zıplama, kılıç, altın...) bir ses çalarken atlanır → iki ses asla üst üste binmez. */
+let hedefDugum=null;    // o an çalan ses olayının çıkış düğümü (tone/noise/dosyaCal buraya bağlanır)
+let aktifSes=null;      // {bitis, durdur, kaynaklar, kazanc}
+let sesKuyrugu=[];
+let sesZamanlayici=null;
 function tone(f,d,type='triangle',vol=.15,slideTo=null,delay=0){
   if(muted) return;
   try{
@@ -173,7 +180,8 @@ function tone(f,d,type='triangle',vol=.15,slideTo=null,delay=0){
     if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t0+d);
     g.gain.setValueAtTime(vol,t0);
     g.gain.exponentialRampToValueAtTime(.001,t0+d);
-    o.connect(g); g.connect(audioCtx.destination);
+    o.connect(g);
+    if(hedefDugum){ g.connect(hedefDugum.kazanc); hedefDugum.kaynaklar.push(o,g); } else g.connect(audioCtx.destination);
     o.start(t0); o.stop(t0+d+.02);
   }catch(e){}
 }
@@ -191,7 +199,8 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
     bp.frequency.setValueAtTime(f0,t0); bp.frequency.exponentialRampToValueAtTime(f1,t0+d); bp.Q.value=1.2;
     const g=audioCtx.createGain(); g.gain.setValueAtTime(vol,t0);
     g.gain.exponentialRampToValueAtTime(.001,t0+d);
-    src.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
+    src.connect(bp); bp.connect(g);
+    if(hedefDugum){ g.connect(hedefDugum.kazanc); hedefDugum.kaynaklar.push(src,g); } else g.connect(audioCtx.destination);
     src.start(t0); src.stop(t0+d+.02);
   }catch(e){}
 }
@@ -212,38 +221,101 @@ SES_ADLARI.forEach(k=>{
   a.addEventListener('error',()=>{ if(a.dataset.yeniden) return; a.dataset.yeniden='1'; try{ a.src='ses/'+k+'.mp3?y='+Date.now(); }catch(e){} });
   a.src='ses/'+k+'.mp3?v='+DOSYA_SURUM;
 });
-function dosyaCal(k){
+function dosyaCal(k, dugum){
   const buf=sesTampon[k];
   if(buf){
-    try{ ensureAudio(); const g=audioCtx.createGain(); g.gain.value=.7; const src=audioCtx.createBufferSource(); src.buffer=buf; src.connect(g); g.connect(audioCtx.destination); src.start(0); return true; }catch(e){}
+    try{
+      ensureAudio();
+      const g=audioCtx.createGain(); g.gain.value=.7;
+      const src=audioCtx.createBufferSource(); src.buffer=buf; src.connect(g);
+      g.connect(dugum?dugum.kazanc:audioCtx.destination);
+      if(dugum){ try{ dugum.bitis=performance.now()+buf.duration*1000; }catch(e){} dugum.kaynaklar.push(src); }
+      src.start(0);
+      return true;
+    }catch(e){}
   }
   const a=sesDosya[k];
-  if(a){ try{ const c=a.cloneNode(); c.volume=.7; const p=c.play(); if(p&&p.then) p.catch(()=>{}); return true; }catch(e){} }
+  if(a){
+    try{
+      const c=a.cloneNode(); c.volume=.7; const p=c.play(); if(p&&p.then) p.catch(()=>{});
+      if(dugum){ try{ if(isFinite(a.duration)&&a.duration>0) dugum.bitis=performance.now()+a.duration*1000; }catch(e){} dugum.kaynaklar.push(c); }
+      return true;
+    }catch(e){}
+  }
   return false;
 }
-function sesZipla(){ if(muted) return; if(!dosyaCal('zipla')){ tone(420,.12,'triangle',.13,790); noise(.06,.04,1200,2600); } }
-function sesElmas(){ if(muted) return; if(!dosyaCal('elmas')){ tone(1320,.08,'sine',.10); tone(1760,.12,'sine',.09,null,.05); } }
-function sesAltin(){ if(muted) return; tone(1568,.05,'sine',.07); tone(2093,.08,'sine',.055,null,.045); }
-function sesKilic(){ if(muted) return; noise(.11,.10,2600,500); tone(900,.07,'triangle',.04,340); }
-function sesVurus(){ if(muted) return; tone(190,.08,'square',.10,70); noise(.06,.09,1600,300); }
-function sesOldur(){ if(muted) return; if(!dosyaCal('ezme')){ tone(420,.10,'square',.09,110); noise(.15,.08,900,150); } }
-function sesHasarCal(){ if(muted) return; if(!dosyaCal('hasar')){ tone(300,.26,'sawtooth',.15,110); noise(.15,.10,900,200); } }
-function sesSeviyeCal(){ if(muted) return; if(!dosyaCal('seviye')){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,.16,'triangle',.12,null,i*.09)); } }
-function sesOyunSonuCal(){ if(muted) return; if(!dosyaCal('oyunsonu')){ [392,330,262,196].forEach((f,i)=>tone(f,.3,'triangle',.13,null,.12+i*.2)); } }
-function sesPuan(){ if(muted) return; if(!dosyaCal('puan')) tone(1200,.05,'sine',.05); }
-function sesIksir(){ if(muted) return; tone(420,.08,'sine',.10,700); tone(700,.10,'sine',.08,null,.09); }
-function sesSandik(){ if(muted) return; [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); }
-function sesBuyu(){ if(muted) return; tone(300,.25,'sawtooth',.06,620); noise(.15,.04,1200,2600); }
-function sesBoss(){ if(muted) return; tone(70,.5,'sawtooth',.15,45); noise(.35,.10,300,90); }
-function sesGecis(){ if(muted) return; [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); }
+function sesHepsiniDurdur(){
+  if(sesZamanlayici){ clearTimeout(sesZamanlayici); sesZamanlayici=null; }
+  sesKuyrugu=[];
+  if(aktifSes){ try{ aktifSes.durdur(); }catch(e){} aktifSes=null; }
+}
+function sesSiradaki(){
+  if(sesZamanlayici){ clearTimeout(sesZamanlayici); sesZamanlayici=null; }
+  if(aktifSes || muted) return;
+  if(sesKuyrugu.length){ const s=sesKuyrugu.shift(); sesCalistir(true, s.sureMs, s.calFn); }
+}
+function sesZamanla(dugum){
+  if(sesZamanlayici) clearTimeout(sesZamanlayici);
+  const kalan=Math.max(0, dugum.bitis-performance.now());
+  sesZamanlayici=setTimeout(function(){
+    sesZamanlayici=null;
+    if(aktifSes===dugum) aktifSes=null;
+    sesSiradaki();
+  }, kalan+40);
+}
+function sesCalistir(oncelik, sureMs, calFn){
+  try{ ensureAudio(); }catch(e){}
+  if(!audioCtx) return false;
+  const dugum={kaynaklar:[], kazanc:audioCtx.createGain(), bitis:performance.now()+sureMs};
+  try{ dugum.kazanc.gain.value=1; dugum.kazanc.connect(audioCtx.destination); }catch(e){}
+  dugum.durdur=function(){
+    try{ dugum.kazanc.gain.cancelScheduledValues(0); dugum.kazanc.gain.setValueAtTime(0, audioCtx.currentTime); }catch(e){}
+    for(const s of dugum.kaynaklar){ try{ s.stop(0); }catch(e){} try{ s.pause(); }catch(e){} try{ s.disconnect(); }catch(e){} }
+    try{ dugum.kazanc.disconnect(); }catch(e){}
+  };
+  const onceki=hedefDugum; hedefDugum=dugum;
+  try{ calFn(dugum); }catch(e){} finally{ hedefDugum=onceki; }
+  aktifSes=dugum;
+  sesZamanla(dugum);
+  return true;
+}
+/* oncelik=true → sıraya girer (konuşma/duyuru); oncelik=false → kısa efekt, ses çalıyorsa atlanır */
+function sesCalistirIste(oncelik, sureMs, calFn){
+  if(muted) return false;
+  const simdi=performance.now();
+  if(aktifSes && simdi>=aktifSes.bitis+250) aktifSes=null;   // süresi geçmişse temizle
+  if(aktifSes){
+    if(!oncelik) return false;
+    if(sesKuyrugu.length>=2) sesKuyrugu.shift();
+    sesKuyrugu.push({sureMs, calFn});
+    return false;
+  }
+  return sesCalistir(oncelik, sureMs, calFn);
+}
+/* --- kısa efektler (önceliksiz: bir ses çalarken atlanır, üst üste binmez) --- */
+function sesZipla(){ sesCalistirIste(false, 150, d=>{ if(!dosyaCal('zipla', d)){ tone(420,.12,'triangle',.13,790); noise(.06,.04,1200,2600); } }); }
+function sesElmas(){ sesCalistirIste(false, 220, d=>{ if(!dosyaCal('elmas', d)){ tone(1320,.08,'sine',.10); tone(1760,.12,'sine',.09,null,.05); } }); }
+function sesAltin(){ sesCalistirIste(false, 130, ()=>{ tone(1568,.05,'sine',.07); tone(2093,.08,'sine',.055,null,.045); }); }
+function sesKilic(){ sesCalistirIste(false, 180, ()=>{ noise(.11,.10,2600,500); tone(900,.07,'triangle',.04,340); }); }
+function sesVurus(){ sesCalistirIste(false, 130, ()=>{ tone(190,.08,'square',.10,70); noise(.06,.09,1600,300); }); }
+function sesOldur(){ sesCalistirIste(false, 230, d=>{ if(!dosyaCal('ezme', d)){ tone(420,.10,'square',.09,110); noise(.15,.08,900,150); } }); }
+function sesPuan(){ sesCalistirIste(false, 100, d=>{ if(!dosyaCal('puan', d)) tone(1200,.05,'sine',.05); }); }
+function sesBuyu(){ sesCalistirIste(false, 320, ()=>{ tone(300,.25,'sawtooth',.06,620); noise(.15,.04,1200,2600); }); }
+/* --- önemli sesler (öncelikli: sıraya girer, çalan ses bitince başlar) --- */
+function sesHasarCal(){ sesCalistirIste(true, 330, d=>{ if(!dosyaCal('hasar', d)){ tone(300,.26,'sawtooth',.15,110); noise(.15,.10,900,200); } }); }
+function sesSeviyeCal(){ sesCalistirIste(true, 680, d=>{ if(!dosyaCal('seviye', d)){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,.16,'triangle',.12,null,i*.09)); } }); }
+function sesOyunSonuCal(){ sesCalistirIste(true, 1120, d=>{ if(!dosyaCal('oyunsonu', d)){ [392,330,262,196].forEach((f,i)=>tone(f,.3,'triangle',.13,null,.12+i*.2)); } }); }
+function sesIksir(){ sesCalistirIste(true, 270, ()=>{ tone(420,.08,'sine',.10,700); tone(700,.10,'sine',.08,null,.09); }); }
+function sesBoss(){ sesCalistirIste(true, 600, ()=>{ tone(70,.5,'sawtooth',.15,45); noise(.35,.10,300,90); }); }
+function sesGecis(){ sesCalistirIste(true, 500, ()=>{ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); }); }
 /* 3-4 canavarı ardı ardına öldürünce çalan ses ("canavarları öldürdüm!" kaydı; yoksa kısa zafer melodisi) */
-function sesCanavarBayrami(){ if(muted) return; if(!dosyaCal('canavarlari-oldurdum')){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); } }
+function sesCanavarBayrami(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('canavarlari-oldurdum', d)){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,.12,'triangle',.12,null,i*.07)); } }); }
 /* Can azaldığında çalan ses ("canım yandı!" kaydı; yoksa kısa inleme) */
-function sesCanimYandi(){ if(muted) return; if(!dosyaCal('canim-yandi')){ tone(440,.25,'sawtooth',.10,160); tone(330,.3,'triangle',.10,140,null,.18); } }
+function sesCanimYandi(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('canim-yandi', d)){ tone(440,.25,'sawtooth',.10,160); tone(330,.3,'triangle',.10,140,null,.18); } }); }
 /* Bölge çıkış kapısından geçince çalan ses ("prensesi kurtarma zamanı!" kaydı; yoksa kısa geçiş melodisi) */
-function sesPrensesZamani(){ if(muted) return; if(!dosyaCal('prensesi-kurtarma-zamani')){ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); } }
+function sesPrensesZamani(){ sesCalistirIste(true, 560, d=>{ if(!dosyaCal('prensesi-kurtarma-zamani', d)){ [523,784,1046].forEach((f,i)=>tone(f,.14,'triangle',.10,null,i*.1)); } }); }
 /* Sandık açılınca çalan ses ("paralar!" kaydı; yoksa sandık melodisi) */
-function sesParalar(){ if(muted) return; if(!dosyaCal('paralar')) sesSandik(); }
+function sesParalar(){ sesCalistirIste(true, 600, d=>{ if(!dosyaCal('paralar', d)){ [784,988,1175,1568].forEach((f,i)=>tone(f,.12,'triangle',.10,null,i*.07)); noise(.08,.05,2000,4000); } }); }
 
 /* ---------- sabitler ---------- */
 const YERCEKIMI=0.62, ZIPLAMA=-11.6, KOSU=3.5, MAKS_DUSUS=16, OYUNCU_W=26, OYUNCU_H=34, ZEMIN_H=64;
@@ -1795,7 +1867,7 @@ function draw(){
 /* ============================================================
    AKIŞ: başla / öl / bölge tamam / final / tekrar dene
    ============================================================ */
-function sesBasla(){ if(muted) return; tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }
+function sesBasla(){ sesCalistirIste(true, 340, ()=>{ tone(660,.1,'triangle',.12); tone(990,.16,'triangle',.12,null,.09); }); }
 function overlayAc(html, btnMetni, olum){
   overlay.classList.remove('hidden');
   kapak.style.display='none'; introP.style.display='none';
@@ -1924,7 +1996,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-21.1';
+  var SURUM='2026-12-22.1';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
