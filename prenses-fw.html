@@ -16,7 +16,14 @@
   button,a,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
   #stage{transform-origin:top center;text-align:center}
   h1{color:#fff;font-size:26px;margin-bottom:10px;text-shadow:0 3px 8px rgba(0,0,0,.45)}
-  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px;position:relative}
+  /* Ses ayarları paneli (⚙️ düğmesiyle açılır) */
+  #ayarPanel{position:absolute;top:calc(100% + 6px);right:0;z-index:70;display:flex;align-items:center;gap:8px;
+    background:rgba(25,8,14,.94);border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:8px 12px;
+    color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 26px rgba(0,0,0,.5);pointer-events:auto;white-space:nowrap}
+  #ayarPanel.gizli{display:none}
+  #ayarPanel input[type=range]{width:130px;accent-color:#fbbf24}
+  #sesYuzde{min-width:38px;text-align:right}
   .btn{background:#fbbf24;border:none;border-radius:12px;padding:8px 14px;
        font-size:15px;font-weight:700;cursor:pointer;color:#5b2100;
        box-shadow:0 4px 0 #b45309;transition:.1s}
@@ -78,6 +85,12 @@
   <h1>⚔️ Prensesi Kurtarma: Unutulmuş Savaşçı</h1>
   <div id="hud">
     <button class="btn" id="muteBtn">🔊</button>
+    <button class="btn" id="ayarBtn" aria-label="Ses ayarları">⚙️</button>
+    <div id="ayarPanel" class="gizli">
+      <label for="sesSlider">🔊 Ses</label>
+      <input type="range" id="sesSlider" min="0" max="150" step="5" value="100">
+      <span id="sesYuzde">100%</span>
+    </div>
     <a class="btn back" href="index.html">🏠 Menü</a>
   </div>
   <div id="wrap">
@@ -150,6 +163,24 @@ muteBtn.addEventListener('click',()=>{
   muted=!muted; localStorage.setItem('fwSes',muted?'0':'1'); muteBtn.textContent=muted?'🔇':'🔊';
   if(muted) sesHepsiniDurdur(); else sesAltin();
 });
+/* Ses seviyesi ayarı (⚙️ Ayarlar): %0-150 arası sürgü; değer tarayıcıda saklanır */
+let sesSeviye=(function(){ const k=parseFloat(localStorage.getItem('fwSesSeviye')); return isFinite(k)?Math.max(0,Math.min(1.5,k)):1; })();
+const ayarBtn=document.getElementById('ayarBtn'), ayarPanel=document.getElementById('ayarPanel');
+const sesSlider=document.getElementById('sesSlider'), sesYuzde=document.getElementById('sesYuzde');
+function sesSeviyeUygula(){
+  const yuzde=Math.round(sesSeviye*100);
+  sesSlider.value=Math.min(150,yuzde); sesYuzde.textContent=yuzde+'%';
+  try{ if(aktifSes && aktifSes.kazanc) aktifSes.kazanc.gain.value=1.35*sesSeviye; }catch(e){}
+  try{ if(muzikKazanc) muzikKazanc.gain.value=((aktifSes && aktifSes.oncelikli) ? 0.075 : 0.24)*sesSeviye; }catch(e){}
+}
+ayarBtn.addEventListener('click',e=>{ e.stopPropagation(); ayarPanel.classList.toggle('gizli'); });
+sesSlider.addEventListener('input',()=>{
+  sesSeviye=(+sesSlider.value)/100;
+  localStorage.setItem('fwSesSeviye',String(sesSeviye));
+  sesSeviyeUygula();
+});
+sesSlider.addEventListener('change',()=>{ if(!muted && sesSeviye>0) sesAltin(); });   // ayarı denerken ses çalsın
+sesSeviyeUygula();
 function ensureAudio(){
   if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
   if(audioCtx.state!=='running'){
@@ -267,7 +298,7 @@ function sesCalistir(oncelik, sureMs, calFn){
   try{ ensureAudio(); }catch(e){}
   if(!audioCtx) return false;
   const dugum={kaynaklar:[], kazanc:audioCtx.createGain(), bitis:performance.now()+sureMs, oncelikli:!!oncelik};
-  try{ dugum.kazanc.gain.value=1.35; dugum.kazanc.connect(audioCtx.destination); }catch(e){}   // genel ses seviyesi (biraz daha yüksek)
+  try{ dugum.kazanc.gain.value=1.35*sesSeviye; dugum.kazanc.connect(audioCtx.destination); }catch(e){}   // genel ses seviyesi × ayarlardaki ses yüzdesi
   dugum.durdur=function(){
     try{ dugum.kazanc.gain.cancelScheduledValues(0); dugum.kazanc.gain.setValueAtTime(0, audioCtx.currentTime); }catch(e){}
     for(const s of dugum.kaynaklar){ try{ s.stop(0); }catch(e){} try{ s.pause(); }catch(e){} try{ s.disconnect(); }catch(e){} }
@@ -376,7 +407,7 @@ function muzikBaslat(){
   try{ ensureAudio(); }catch(e){}
   if(!audioCtx) return;
   if(!muzikKazanc){
-    muzikKazanc=audioCtx.createGain(); muzikKazanc.gain.value=0.24; muzikKazanc.connect(audioCtx.destination);
+    muzikKazanc=audioCtx.createGain(); muzikKazanc.gain.value=0.24*sesSeviye; muzikKazanc.connect(audioCtx.destination);
   }
   muzikCalıyor=true; muzikSonraki=audioCtx.currentTime+0.1;
   if(muzikZamanlayici) clearInterval(muzikZamanlayici);
@@ -410,7 +441,7 @@ function muzikGuncelle(){
   muzikBpm += (muzikHedefBpm-muzikBpm)*0.025;
   // konuşma/duyuru sesi çalarken müzik kısılsın
   if(muzikKazanc){
-    const hedef=(aktifSes && aktifSes.oncelikli) ? 0.075 : 0.24;
+    const hedef=((aktifSes && aktifSes.oncelikli) ? 0.075 : 0.24)*sesSeviye;
     try{ muzikKazanc.gain.value += (hedef-muzikKazanc.gain.value)*0.08; }catch(e){}
   }
 }
@@ -2095,7 +2126,7 @@ requestAnimationFrame(loop);
 <script>
 /* Güncel kalma: Service Worker + açık sekmede otomatik yenileme (diğer oyun sayfalarıyla aynı düzen) */
 (function(){
-  var SURUM='2026-12-22.4';
+  var SURUM='2026-12-22.5';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});

@@ -16,7 +16,14 @@
   button,a,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
   #stage{transform-origin:top center;text-align:center}
   h1{color:#fff;font-size:26px;margin-bottom:10px;text-shadow:0 3px 8px rgba(0,0,0,.35)}
-  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+  #hud{display:flex;gap:10px;justify-content:center;margin-bottom:12px;position:relative}
+  /* Ses ayarları paneli (⚙️ düğmesiyle açılır) */
+  #ayarPanel{position:absolute;top:calc(100% + 6px);right:0;z-index:70;display:flex;align-items:center;gap:8px;
+    background:rgba(25,5,45,.94);border:1px solid rgba(255,255,255,.3);border-radius:14px;padding:8px 12px;
+    color:#fff;font-size:13px;font-weight:600;box-shadow:0 10px 26px rgba(0,0,0,.5);pointer-events:auto;white-space:nowrap}
+  #ayarPanel.gizli{display:none}
+  #ayarPanel input[type=range]{width:130px;accent-color:#fbbf24}
+  #sesYuzde{min-width:38px;text-align:right}
   .pill{background:rgba(255,255,255,.16);backdrop-filter:blur(6px);
         border:1px solid rgba(255,255,255,.25);border-radius:12px;
         padding:8px 14px;color:#fff;font-weight:600;font-size:15px;min-width:86px;text-align:center}
@@ -52,7 +59,7 @@
           background:rgba(40,0,65,.58);border-color:rgba(255,255,255,.22);backdrop-filter:blur(4px);
           text-shadow:0 1px 2px rgba(0,0,0,.45)}
     .pill small{font-size:9px;letter-spacing:.4px}
-    #hud .btn{pointer-events:auto;flex:0 0 auto;padding:6px 10px;font-size:15px}
+    #hud .btn{pointer-events:auto;flex:0 0 auto;padding:5px 7px;font-size:14px}
     /* açık renkli arka plan resminin üstünde de okunsun diye koyu yarı saydam zemin */
     #hud .btn.back{background:rgba(40,0,65,.58);box-shadow:0 4px 0 rgba(0,0,0,.35);text-shadow:0 1px 2px rgba(0,0,0,.45)}
     #wrap{position:absolute;inset:0;display:block;width:100%;height:100%;
@@ -74,6 +81,12 @@
     <div class="pill"><small>ŞANS</small><span id="sans">1</span></div>
     <div class="pill"><small>REKOR</small><span id="best">0</span></div>
     <button class="btn" id="muteBtn">🔊</button>
+    <button class="btn" id="ayarBtn" aria-label="Ses ayarları">⚙️</button>
+    <div id="ayarPanel" class="gizli">
+      <label for="sesSlider">🔊 Ses</label>
+      <input type="range" id="sesSlider" min="0" max="150" step="5" value="100">
+      <span id="sesYuzde">100%</span>
+    </div>
     <a class="btn back" href="index.html">🏠 Menü</a>
   </div>
   <div id="wrap">
@@ -187,6 +200,23 @@ muteBtn.addEventListener('click',()=>{
   if(!muted) sesPuan();
   tezahuratGuncelle();   // sessize alınca tezahürat da dursun, açınca devam etsin
 });
+/* Ses seviyesi ayarı (⚙️ Ayarlar): %0-150 arası sürgü; değer tarayıcıda saklanır */
+let sesYuksek=(function(){ const k=parseFloat(localStorage.getItem('kusSesSeviye')); return isFinite(k)?Math.max(0,Math.min(1.5,k)):1; })();
+const ayarBtn=document.getElementById('ayarBtn'), ayarPanel=document.getElementById('ayarPanel');
+const sesSlider=document.getElementById('sesSlider'), sesYuzde=document.getElementById('sesYuzde');
+function sesSeviyeUygula(){
+  const yuzde=Math.round(sesYuksek*100);
+  sesSlider.value=Math.min(150,yuzde); sesYuzde.textContent=yuzde+'%';
+  try{ if(tezahuratCalıyor) tezahuratSesGuncelle(); }catch(e){}
+}
+ayarBtn.addEventListener('click',e=>{ e.stopPropagation(); ayarPanel.classList.toggle('gizli'); });
+sesSlider.addEventListener('input',()=>{
+  sesYuksek=(+sesSlider.value)/100;
+  localStorage.setItem('kusSesSeviye',String(sesYuksek));
+  sesSeviyeUygula();
+});
+sesSlider.addEventListener('change',()=>{ if(!muted && sesYuksek>0) sesKanat(); });   // ayarı denerken ses çalsın
+sesSeviyeUygula();
 
 const speedOf=l=>2.6+(l-1)*.35;
 const gapOf=l=>Math.max(118,168-(l-1)*6);
@@ -226,7 +256,7 @@ function tone(f,d,type='triangle',vol=.15,slideTo=null,delay=0){
     const o=audioCtx.createOscillator(), g=audioCtx.createGain();
     o.type=type; o.frequency.setValueAtTime(f,t0);
     if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t0+d);
-    g.gain.setValueAtTime(vol,t0);
+    g.gain.setValueAtTime(Math.max(.0002,vol*sesYuksek),t0);
     g.gain.exponentialRampToValueAtTime(.001,t0+d);
     o.connect(g); g.connect(audioCtx.destination);
     o.start(t0); o.stop(t0+d+.02);
@@ -246,7 +276,7 @@ function noise(d,vol=.12,f0=800,f1=2400,delay=0){
     bp.frequency.setValueAtTime(f0,t0);
     bp.frequency.exponentialRampToValueAtTime(f1,t0+d);
     bp.Q.value=1.2;
-    const g=audioCtx.createGain(); g.gain.setValueAtTime(vol,t0);
+    const g=audioCtx.createGain(); g.gain.setValueAtTime(Math.max(.0002,vol*sesYuksek),t0);
     g.gain.exponentialRampToValueAtTime(.001,t0+d);
     src.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
     src.start(t0); src.stop(t0+d+.02);
@@ -300,7 +330,7 @@ function dosyaCal(k){
   if(buf){
     try{
       ensureAudio();
-      const g=audioCtx.createGain(); g.gain.value=.95;
+      const g=audioCtx.createGain(); g.gain.value=.95*sesYuksek;
       const src=audioCtx.createBufferSource();
       src.buffer=buf; src.connect(g); g.connect(audioCtx.destination); src.start(0);
       return true;
@@ -310,7 +340,7 @@ function dosyaCal(k){
   const a=sesDosya[k];
   if(a){
     try{
-      const c=a.cloneNode(); c.volume=.95;
+      const c=a.cloneNode(); c.volume=Math.min(1,.95*sesYuksek);
       const p=c.play();
       if(p&&p.then){ p.catch(()=>{ if(!muted) sentezYedek(k); }); }
       return true;
@@ -374,7 +404,7 @@ function tezahuratCal(){
     try{
       ensureAudio();
       tezahuratKazanc=audioCtx.createGain();
-      tezahuratKazanc.gain.value=TEZAHURAT_SES;
+      tezahuratKazanc.gain.value=TEZAHURAT_SES*sesYuksek;
       tezahuratKaynak=audioCtx.createBufferSource();
       tezahuratKaynak.buffer=buf; tezahuratKaynak.loop=true;
       tezahuratKaynak.playbackRate.value=tezahuratHiz();
@@ -387,7 +417,7 @@ function tezahuratCal(){
   const a=sesDosya['tezahurat'];
   if(a){
     try{
-      tezahuratAudio=a; a.loop=true; a.volume=TEZAHURAT_SES;
+      tezahuratAudio=a; a.loop=true; a.volume=Math.min(1,TEZAHURAT_SES*sesYuksek);
       a.preservesPitch=false; a.mozPreservesPitch=false; a.webkitPreservesPitch=false;
       a.playbackRate=tezahuratHiz();
       const p=a.play();
@@ -410,7 +440,7 @@ function tezahuratSeviye(){
 }
 function tezahuratSesGuncelle(){
   if(!tezahuratCalıyor) return;
-  const v=tezahuratSeviye();
+  const v=tezahuratSeviye()*sesYuksek;
   if(tezahuratKazanc){ try{ tezahuratKazanc.gain.value=v; }catch(e){} }
   if(tezahuratAudio){ try{ tezahuratAudio.volume=Math.max(0,Math.min(1,v)); }catch(e){} }
   // skor arttıkça tezahürat hızlanır
@@ -773,7 +803,7 @@ loop();
    2) Sekme / ana ekran kısayolu açık kaldıysa: sayfa yeniden görünür olduğunda ve belirli aralıklarla
       surum.json'a bakar; sürüm değiştiyse kendini yeniler. Böylece telefonda eski sürüm takılı kalmaz. */
 (function(){
-  var SURUM='2026-12-22.4';
+  var SURUM='2026-12-22.5';
   if('serviceWorker' in navigator){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){ if(r.update) r.update().catch(function(){}); }).catch(function(){});
